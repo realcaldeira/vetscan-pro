@@ -20,6 +20,8 @@ const symbols = {
   target:
     "M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0M12 12h.1",
   close: "M5 5l14 14M19 5 5 19",
+  left: "M15 5l-7 7 7 7",
+  right: "M9 5l7 7-7 7",
   check: "M21 11v1a9 9 0 1 1-5-8M8 11l4 4 9-10",
   circle: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
   star: "M12 2.6l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.6l-5.9 3.2 1.2-6.6-4.8-4.6 6.6-.9z",
@@ -478,6 +480,7 @@ function syncControls() {
     "bmode",
     "doppler",
     "harmonic",
+    "auto",
     "extra",
   ])
     $(id).disabled = frozen;
@@ -892,13 +895,13 @@ function openCase(n, quiet) {
     levels[Math.floor(idx / 6)][0].toUpperCase();
   $("goal").textContent = c.goal;
   ask();
-  modal.close();
   $("monitor").classList.remove("full");
   reset();
   acquire(performance.now() / 1000);
   save();
   window.scrollTo(0, 0);
-  if (!quiet) chart(true);
+  if (quiet) modal.close();
+  else chart(true);
 }
 $("next").onclick = () => {
   if (step === 0) {
@@ -989,7 +992,10 @@ $("help").onclick = () =>
       "<p>Espaço congela ou retoma. Esc fecha a tela ampliada. O botão de download salva o quadro atual em PNG.</p>",
   );
 $("chartbtn").onclick = () => chart(false);
+$("prevcase").onclick = () => openCase((idx + cases.length - 1) % cases.length);
+$("nextcase").onclick = () => openCase((idx + 1) % cases.length);
 $("auto").onclick = () => {
+  if (frozen) return;
   s.gain = 52;
   s.near = s.far = 0;
   s.dr = 60;

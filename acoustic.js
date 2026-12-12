@@ -602,9 +602,15 @@ function renderEcho(p, s, c, gel, color, thi, g) {
                       : 190) +
               grain * 24;
         }
-        if (!intus && dz > 0.02 && Math.abs(dx) < 0.55) {
-          sample = echo + 42 * Math.sin(dz * 42 + 3 * rough);
-          shadow *= 0.33;
+        if (!intus && dz > 0.02) {
+          const cast = clamp(
+            (0.55 - Math.abs((x * (o.z + apex)) / (z + apex) - o.x)) * 7,
+          );
+          if (cast > 0) {
+            if (ring >= 0.48)
+              sample = echo + 42 * cast * Math.sin(dz * 42 + 3 * rough);
+            shadow *= 1 - 0.67 * cast;
+          }
         }
       }
       if (sample > -9000) {

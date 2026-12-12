@@ -8,6 +8,7 @@
   --accent: #99aaff;
   --blue: #546fe7;
   --size: clamp(410px, 32vw, 500px);
+  --head: 69px;
   font:
     14px Inter,
     system-ui,
@@ -801,10 +802,36 @@ dialog .primary {
 }
 .monitor.full {
   position: fixed;
-  inset: 0;
+  inset: var(--head) 0 0 0;
   z-index: 4;
-  height: 100dvh;
+  height: calc(100dvh - var(--head));
   border-radius: 0;
+}
+body:has(.full) header {
+  position: fixed;
+  inset: 0 0 auto 0;
+  z-index: 5;
+}
+.casenav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.casenav strong {
+  margin: 0;
+}
+.casenav button {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: transparent;
+  border-color: #34405a;
+  color: #c3ccfc;
+}
+.casenav svg {
+  width: 14px;
+  height: 14px;
 }
 body:has(.full) {
   overflow: hidden;
@@ -907,6 +934,9 @@ body:has(.full) {
   }
 }
 @media (max-width: 740px) {
+  :root {
+    --head: 55px;
+  }
   .wrap {
     width: calc(100% - 24px);
   }
@@ -1270,5 +1300,15 @@ body:has(.full) #prompt {
 @media (max-width: 1050px) {
   #rank {
     display: none;
+  }
+}
+@media (max-width: 740px) {
+  .objective .casenav {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 5px;
+  }
+  .objective .casenav strong {
+    margin: 0;
   }
 }
