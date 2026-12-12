@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>VetScan Pro · Simulador de ultrassom veterinário</title>
     <meta name="theme-color" content="#0a0e17" />
-    <link rel="stylesheet" href="studio.css?v=6.0" />
+    <link rel="stylesheet" href="studio.css?v=7.0" />
   </head>
   <body>
     <header>
@@ -26,7 +26,13 @@
         <div class="divider"></div>
         <span class="muted desk">Simulador de ultrassom</span>
         <nav>
-          <button id="cases" data-icon="grid">
+          <button
+            id="atlas"
+            data-icon="layers"
+            aria-label="Atlas de exames reais"
+          >
+            Atlas</button
+          ><button id="cases" data-icon="grid">
             Casos <span id="count"></span></button
           ><span class="xp"
             ><i data-icon="bolt"></i><span id="rank" class="desk"></span
@@ -223,9 +229,9 @@
         </div>
       </section>
       <footer>
-        VetScan Pro 6.0 · Simulação educativa com pacientes fictícios. Imagens,
-        fluxos e medidas sintéticos, sem validação clínica. Não use para
-        diagnóstico.
+        VetScan Pro 7.0 · Simulação educativa com pacientes fictícios.
+        Varredura, fluxos e medidas simulados, sem validação clínica. Imagens
+        reais identificadas no Atlas. Não use para diagnóstico.
       </footer>
     </main>
     <dialog id="modal" aria-labelledby="title">
@@ -240,8 +246,9 @@
       </div>
       <div id="content"></div>
     </dialog>
-    <script src="cases.js?v=6.0"></script>
-    <script src="acoustic.js?v=6.0"></script>
-    <script src="game.js?v=6.0"></script>
+    <script src="cases.js?v=7.0"></script>
+    <script src="acoustic.js?v=7.0"></script>
+    <script src="game.js?v=7.0"></script>
+    <script src="atlas.js?v=7.0"></script>
   </body>
 </html>

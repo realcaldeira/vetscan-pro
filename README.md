@@ -1,4 +1,4 @@
-# VetScan Pro 6.0
+# VetScan Pro 7.0
 
 Jogo de ultrassonografia veterinária em português com 18 casos fictícios em três níveis. Abra [o simulador](https://vetscan-pro.vercel.app) ou baixe o repositório inteiro e abra `index.html` no navegador. O jogo funciona sem backend e sem bibliotecas externas.
 
@@ -14,7 +14,16 @@ Jogo de ultrassonografia veterinária em português com 18 casos fictícios em t
 
 O melhor resultado de cada caso fica no navegador. O menu **Casos** permite repetir um exame. O botão de download salva o quadro atual em PNG. Use Esc para sair da visualização ampliada.
 
+## Atlas de exames reais
+
+Abra **Exames reais** na ficha ou **Atlas** na barra superior. Selecione um exame e toque na estrutura pedida. Pelo teclado, use Tab até a imagem, as setas para posicionar o cursor e Enter para confirmar. **Mostrar área** revela a resposta sem contar um acerto. O navegador salva o total de imagens resolvidas separadamente do XP.
+
+**Comparar** mostra o quadro do paciente ativo ao lado da referência ou abaixo dela em telas pequenas. No laudo, o botão usa o registro final. Navegar pelo Atlas mantém a varredura atual. Os pacientes, equipamentos, planos e achados dos artigos podem diferir dos casos simulados. As marcações didáticas são aproximadas e não foram validadas por especialistas.
+
 ## Explorar o exame
+
+- Em **Ajustes avançados**, escolha a sonda microconvexa para um setor que se abre com a profundidade ou linear para feixes paralelos com campo de até 6 cm. As duas opções usam a mesma escala física para medir. O Cine restaura também o tipo de sonda de cada quadro.
+- Na varredura, a intensidade das interfaces varia com a direção dos feixes. Observe o reforço atrás da bexiga e a sombra do cálculo em Mel.
 
 - Em Bento, abra **Doppler** e toque no setor para mover a região de amostragem. O botão **Centralizar** restaura a posição da caixa. Mude a escala de velocidade simulada para observar a inversão de cores quando o fluxo excede o limite selecionado.
 - A curva **RESP** acompanha a fase respiratória do corte simulado. A rotação e a inclinação mudam a seção do volume de cada órgão.
@@ -39,7 +48,7 @@ O melhor resultado de cada caso fica no navegador. O menu **Casos** permite repe
 
 ## Testes automáticos
 
-Execute `node --test tests/scan.test.cjs` com Node.js 20 ou superior. A suíte verifica o enquadramento dos 18 casos, a escala das medidas e a resposta do Doppler.
+Execute `node --test tests/scan.test.cjs` com Node.js 20 ou superior. A suíte verifica o enquadramento dos 18 casos, a escala das medidas a resposta do Doppler, o campo da sonda linear e a integridade dos arquivos do Atlas.
 
 ## Verificação manual
 
@@ -53,4 +62,29 @@ Execute `node --test tests/scan.test.cjs` com Node.js 20 ou superior. A suíte v
 
 ## Escopo
 
-A posição dos órgãos, a propagação do som, as cores, as medidas, o índice de janela, as tolerâncias, os valores de referência e as condutas são aproximações do jogo. Os quadros e os pacientes são inteiramente sintéticos. Sem validação clínica. Não usar para diagnóstico, certificação ou substituição de supervisão veterinária.
+A posição dos órgãos, a propagação do som, as cores, as medidas, o índice de janela, as tolerâncias, os valores de referência e as condutas são aproximações do jogo. Os quadros gerados pela sonda e os pacientes do jogo são sintéticos. O Atlas exibe imagens clínicas publicadas. Sem validação clínica. Não usar para diagnóstico, certificação ou substituição de supervisão veterinária.
+
+## Créditos do Atlas
+
+As figuras abaixo são dos autores de cada publicação, sob [Creative Commons Atribuição 4.0](https://creativecommons.org/licenses/by/4.0/). Os painéis foram extraídos dos artigos, recortados ou redimensionados conforme necessário e convertidos para WebP. O jogo sobrepõe marcações de treino. Os autores dos artigos não participaram da elaboração dos exercícios.
+
+| Caso associado | Exame real | Fonte e autores | Figura |
+| --- | --- | --- | --- |
+| Thor | Cão · Bexiga | © Kim e Kim · 2024 · Veterinary Sciences | [3B](https://doi.org/10.3390/vetsci11060263) |
+| Luna | Gato · Rim | © Martinez et al. · 2022 · Frontiers in Veterinary Science | [1A](https://doi.org/10.3389/fvets.2022.887746) |
+| Mel | Gato · Bexiga | © Puccinelli et al. · 2021 · Veterinary Sciences | [1c](https://doi.org/10.3390/vetsci8070125) |
+| Max | Gato · Fígado | © Assawarachan et al. · 2022 · Animals | [1A](https://doi.org/10.3390/ani12233278) |
+| Nina | Gato · Baço | © González Pérez et al. · 2026 · Veterinary Sciences | [1A](https://doi.org/10.3390/vetsci13111142) |
+| Bento | Cão · Doppler renal | © Hanazono et al. · 2022 · Animals | [1A](https://doi.org/10.3390/ani12091175) |
+| Simba | Gato · Bexiga | © Puccinelli et al. · 2021 · Veterinary Sciences | [1a](https://doi.org/10.3390/vetsci8070125) |
+| Salém | Gato · Rim | © Song et al. · 2025 · Frontiers in Veterinary Science | [1B](https://doi.org/10.3389/fvets.2025.1632324) |
+| Frida | Gato · Rim | © Lee et al. · 2026 · Frontiers in Veterinary Science | [2B](https://doi.org/10.3389/fvets.2025.1701832) |
+| Mingau | Gato · Pelve renal | © Kwon et al. · 2022 · Frontiers in Veterinary Science | [1C](https://doi.org/10.3389/fvets.2021.796638) |
+| Mia | Gato · Fígado | © González Pérez et al. · 2026 · Veterinary Sciences | [4A](https://doi.org/10.3390/vetsci13111142) |
+| Belinha | Cadela · Útero | © Bracco et al. · 2026 · Frontiers in Veterinary Science | [6](https://doi.org/10.3389/fvets.2026.1717774) |
+| Bóris | Cão · Bexiga | © De Oliveira et al. · 2025 · Animals | [1A](https://doi.org/10.3390/ani15091223) |
+| Apolo | Cão · Baço | © Ercolin et al. · 2024 · Animals | [2A](https://doi.org/10.3390/ani14020312) |
+| Fred | Cão · Vesícula biliar | © Tamura et al. · 2022 · Frontiers in Veterinary Science | [2A](https://doi.org/10.3389/fvets.2022.854042) |
+| Pingo | Cão · Intestino | © An et al. · 2024 · Frontiers in Veterinary Science | [1A](https://doi.org/10.3389/fvets.2024.1440942) |
+| Amora | Cadela · Gestação | © Bracco et al. · 2026 · Frontiers in Veterinary Science | [8](https://doi.org/10.3389/fvets.2026.1717774) |
+| Caramelo | Cão · Líquido livre | © Tamura et al. · 2022 · Frontiers in Veterinary Science | [2C](https://doi.org/10.3389/fvets.2022.854042) |

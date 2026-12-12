@@ -307,7 +307,7 @@ function monitor() {
     31,
   );
   c.fillStyle = "#99a9be";
-  c.fillText("ABD  MC", 20, 55);
+  c.fillText(s.linear ? "ABD  LIN" : "ABD  MC", 20, 55);
   c.fillText(
     (color ? "CF" : thi ? "THI" : "B") + "  " + s.freq + ".0 MHz",
     20,
@@ -349,7 +349,8 @@ function monitor() {
   }
   c.fillStyle = "#8df0d4";
   c.beginPath();
-  c.arc(X - apex * scale * 0.69 - 9, Y - apex * scale * 0.26 - 7, 5, 0, 7);
+  if (s.linear) c.arc(X - linearHalf(s.depth) * scale - 8, Y - 8, 5, 0, 7);
+  else c.arc(X - apex * scale * 0.69 - 9, Y - apex * scale * 0.26 - 7, 5, 0, 7);
   c.fill();
   if (color) {
     const cy = Y - apex * scale;
@@ -357,15 +358,25 @@ function monitor() {
     c.strokeStyle = "#dee5ff94";
     c.lineWidth = 1.3;
     c.beginPath();
-    c.arc(X, cy, (apex + 0.9) * scale, axis - 0.46, axis + 0.46);
-    c.arc(
-      X,
-      cy,
-      (apex + s.depth * 0.86) * scale,
-      axis + 0.46,
-      axis - 0.46,
-      true,
-    );
+    if (s.linear) {
+      const px = (linearHalf(s.depth) * scale) / beam;
+      c.rect(
+        X + (s.box - 0.46) * px,
+        Y + 0.9 * scale,
+        0.92 * px,
+        (s.depth * 0.86 - 0.9) * scale,
+      );
+    } else {
+      c.arc(X, cy, (apex + 0.9) * scale, axis - 0.46, axis + 0.46);
+      c.arc(
+        X,
+        cy,
+        (apex + s.depth * 0.86) * scale,
+        axis + 0.46,
+        axis - 0.46,
+        true,
+      );
+    }
     c.closePath();
     c.stroke();
     const gradient = c.createLinearGradient(0, 310, 0, 413);
@@ -517,6 +528,7 @@ function visible() {
     o.section > 0.72 &&
     s.depth > requiredDepth() &&
     (!C().measure || g.inView) &&
+    (!s.linear || Math.abs(o.x) < linearHalf(s.depth) * 0.8) &&
     g.lesion >= (focal[C().lesion] || 0)
   );
 }
@@ -691,6 +703,14 @@ function feedback() {
         "Procure a região indicada em Anatomia e mova a sonda até o ponto verde.";
     else if (s.depth <= requiredDepth())
       msg += "Aumente a profundidade para enquadrar toda a estrutura.";
+    else if (
+      s.linear &&
+      c.measure &&
+      !g.inView &&
+      g.size > 2 * linearHalf(s.depth) - 0.02
+    )
+      msg +=
+        "O corte ultrapassa o campo linear. Selecione a sonda microconvexa em Ajustes avançados.";
     else if (!visible())
       msg +=
         "Centralize a estrutura no feixe. Use Anatomia para conferir a posição e reduza a inclinação.";
@@ -906,12 +926,12 @@ cfg
   .forEach((a) => makeRange($("controls"), a));
 function reset() {
   for (const [id, , , , value] of cfg) s[id] = value;
-  Object.assign(s, preset(C()), { box: 0, flowScale: 32 });
+  Object.assign(s, preset(C()), { box: 0, flowScale: 32, linear: false });
   color = thi = false;
   alter();
 }
 function show(title, html, wide) {
-  modal.classList.remove("patient-chart");
+  modal.classList.remove("patient-chart", "atlas-dialog");
   $("title").textContent = title;
   $("content").innerHTML = html;
   modal.classList.toggle("wide", !!wide);
@@ -936,10 +956,11 @@ function chart(intro) {
    <div class="request"><strong>EXAME SOLICITADO</strong>${c.goal}</div>
    </div></div>
    <div class="chart-buttons"><button id="instructions">${icon("help")}Como jogar</button>
-   <button id="begin" class="primary">${intro ? "Iniciar exame" : "Voltar ao exame"} →</button></div>`,
+   <button id="chartAtlas">${icon("layers")}Exames reais</button><button id="begin" class="primary">${intro ? "Iniciar exame" : "Voltar ao exame"} →</button></div>`,
     true,
   );
   modal.classList.add("patient-chart");
+  $("chartAtlas").onclick = () => openAtlas("chart");
   $("begin").onclick = () => modal.close();
   $("instructions").onclick = () => {
     show(
@@ -1057,6 +1078,11 @@ function finish() {
         " XP.</p>"
       : "") +
     "</div>";
+  $("report").lastElementChild.insertAdjacentHTML(
+    "beforeend",
+    '<button id="reportAtlas">Comparar com exame real</button>',
+  );
+  $("reportAtlas").onclick = () => openAtlas("report");
   $("next").textContent =
     done() === cases.length ? "Ver resumo do plantão" : "Próximo paciente →";
   feedback();
@@ -1186,7 +1212,7 @@ function caseList() {
 }
 $("cases").onclick = caseList;
 const guideText =
-  "<p>1. Leia a ficha clínica. O aparelho carrega um preset abdominal de acordo com o porte do paciente.</p><p>2. Arraste a sonda sobre o abdômen ou use as setas. Em Anatomia, o ponto verde indica o alvo.</p><p>3. Ajuste plano, profundidade, frequência e foco até atingir pelo menos 70% de janela acústica. O índice é uma regra do jogo.</p><p>4. Congele a imagem. Use Cine para rever sua varredura em até quatro vezes mais devagar e Medir para marcar as duas bordas da estrutura.</p><p>5. Responda às perguntas de achado e de conduta. O laudo mostra a pontuação: até 100 XP e três estrelas por caso. Examinar sem o guia de anatomia vale 10 XP.</p>";
+  "<p>1. Leia a ficha clínica. O aparelho carrega um preset abdominal de acordo com o porte do paciente.</p><p>2. Arraste a sonda sobre o abdômen ou use as setas. Em Anatomia, o ponto verde indica o alvo.</p><p>3. Ajuste plano, profundidade, frequência e foco até atingir pelo menos 70% de janela acústica. O índice é uma regra do jogo.</p><p>4. Congele a imagem. Use Cine para rever sua varredura em até quatro vezes mais devagar e Medir para marcar as duas bordas da estrutura.</p><p>5. Responda às perguntas de achado e de conduta. O laudo mostra a pontuação: até 100 XP e três estrelas por caso. Examinar sem o guia de anatomia vale 10 XP.</p><p>6. Em Ajustes avançados, experimente as sondas linear e microconvexa. No Atlas, compare o seu quadro com uma imagem publicada de outro paciente. Marque a região pedida para treinar a identificação de estruturas.</p>";
 $("jump").onclick = () => {
   $("monitor").classList.remove("full");
   $("quiz").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -1252,8 +1278,19 @@ modal.addEventListener("close", () => {
 $("extra").onclick = () => {
   show(
     "Ajustes avançados",
-    "<p>Ajuste a rotação, a faixa dinâmica e a compensação de ganho por profundidade.</p>",
+    `<p>Transdutor</p><div class="switch"><button id="convexProbe">Microconvexo</button><button id="linearProbe">Linear</button></div><p>O linear usa feixes paralelos e um campo de até 6 cm de largura. O microconvexo abre o campo em profundidade.</p>`,
   );
+  function setProbe(linear) {
+    setOn("linearProbe", linear);
+    setOn("convexProbe", !linear);
+    if (s.linear === linear) return;
+    s.linear = linear;
+    s.box = 0;
+    alter();
+  }
+  setProbe(s.linear);
+  $("linearProbe").onclick = () => setProbe(true);
+  $("convexProbe").onclick = () => setProbe(false);
   cfg
     .filter((a) => additional.includes(a[0]))
     .forEach((a) => makeRange($("content"), a));
@@ -1420,6 +1457,12 @@ function scanPosition(e) {
     y = (e.clientY - r.top - r.height / 2) / k + H / 2;
   const dx = ((x - X) * s.depth) / D,
     z = ((y - Y) * s.depth) / D + apex;
+  if (s.linear)
+    return Math.abs(dx) <= linearHalf(s.depth) &&
+      z >= apex &&
+      z <= s.depth + apex
+      ? { x, y }
+      : null;
   if (
     Math.abs(Math.atan2(dx, z)) > beam ||
     Math.abs(Math.hypot(dx, z) - apex - s.depth / 2) > s.depth / 2
@@ -1433,7 +1476,9 @@ scan.onpointerdown = (e) => {
     const pt = scanPosition(e);
     if (!pt) return;
     s.box = clamp(
-      Math.atan2(pt.x - X, pt.y - Y + (apex * D) / s.depth),
+      s.linear
+        ? ((pt.x - X) * s.depth * beam) / (D * linearHalf(s.depth))
+        : Math.atan2(pt.x - X, pt.y - Y + (apex * D) / s.depth),
       -0.29,
       0.29,
     );

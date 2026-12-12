@@ -807,8 +807,16 @@ const cfg = [
 ];
 function preset(c) {
   const k = c.size;
+  const target = organsFor(c).find((o) => o.id === c.target);
+  const bottom = (target.z + target.h * (c.lesion === "pyo" ? 3.2 : 1)) * k;
+  // Include the largest respiratory excursion and the registration margin.
+  const minimum = Math.ceil(bottom + 0.18 + 0.12 + 0.01);
   return {
-    depth: Math.round(clamp((c.lesion === "pyo" ? 7 : 6) * k, 3, 15)),
+    depth: clamp(
+      Math.max(minimum, Math.round((c.lesion === "pyo" ? 7 : 6) * k)),
+      3,
+      15,
+    ),
     freq: Math.round(clamp(9 / Math.pow(k, 0.8), 3, 15)),
     focus: Math.round(clamp(3 * k, 1, 10)),
   };
