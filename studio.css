@@ -1312,3 +1312,345 @@ body:has(.full) #prompt {
     margin: 0;
   }
 }
+/* Acquisition and playback */
+#flowtools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: #0b111b;
+  padding: 0 15px;
+  height: 36px;
+  color: #cbd5e5;
+  font-size: 12px;
+}
+#flowtools label {
+  font-size: 12px;
+}
+#flowtools input,
+.cine input {
+  flex: 1;
+  min-width: 38px;
+  touch-action: pan-y;
+}
+#scaleval {
+  width: 72px;
+  white-space: nowrap;
+  text-align: right;
+}
+#boxreset,
+#speed,
+.cine button {
+  height: 28px;
+  min-width: 26px;
+  padding: 0 5px;
+  font-size: 12px;
+  color: #c8d5ff;
+  background: transparent;
+  border: 0;
+}
+#boxreset {
+  color: #93aaff;
+}
+#speed {
+  min-width: 48px;
+  border: 1px solid #354567;
+}
+#flowtools button:hover,
+.cine button:hover {
+  background: #253351;
+}
+#scan.positioning {
+  cursor: crosshair;
+}
+.cine {
+  gap: 5px;
+}
+#cineval {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+#quality.weak {
+  color: #edbe70;
+}
+#monitor.full .black {
+  min-height: 125px;
+}
+#monitor.full {
+  overflow-y: auto;
+}
+#monitor.full #prompt {
+  min-height: 48px;
+  flex-shrink: 0;
+}
+#monitor.full:has(.cine:not([hidden])) #prompt[hidden] {
+  display: block !important;
+  visibility: hidden;
+  height: 48px;
+}
+.patient-chart.wide {
+  width: min(768px, 95%);
+  padding: 20px 24px 24px;
+  background: #111927;
+}
+.patient-chart #title {
+  font-size: 18px;
+}
+.chart-layout {
+  display: grid;
+  grid-template-columns: 32% minmax(0, 1fr);
+  gap: 24px;
+  margin: 14px 0 22px;
+}
+.chart-image {
+  background-size: cover;
+  background-position: center top;
+  border: 1px solid #ffffff20;
+  border-radius: 13px;
+  min-height: 290px;
+}
+.chart-copy {
+  align-self: center;
+}
+.chart-copy h1 {
+  font-size: 30px;
+}
+.chart-copy p {
+  margin: 3px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.chart-copy .chart {
+  border-top: 1px solid #2d384d;
+  padding-top: 16px;
+  margin: 15px 0;
+  gap: 11px 16px;
+}
+.chart-copy .chart dd:last-child {
+  color: #d5deee;
+  font-weight: 400;
+}
+.request {
+  background: #17263a;
+  color: #edf4ff;
+  padding: 13px 15px;
+  border-radius: 10px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.request strong {
+  color: var(--green);
+}
+.chart-buttons {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.chart-buttons button,
+.chart-buttons .primary {
+  flex: 1;
+  height: 44px;
+  margin: 0;
+}
+.chart-buttons #instructions {
+  flex: 0 0 32%;
+  color: #becbea;
+}
+@media (max-width: 740px) {
+  .patient-chart.wide {
+    padding: 14px 17px 18px;
+  }
+  .chart-layout {
+    display: block;
+    position: relative;
+    margin: 12px 0 16px;
+  }
+  .chart-image {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 65px;
+    height: 69px;
+    min-height: 0;
+    background-size: 133% auto;
+  }
+  .chart-copy > strong,
+  .chart-copy > .inline,
+  .chart-copy > p {
+    margin-left: 78px;
+  }
+  .chart-copy h1 {
+    font-size: 24px;
+  }
+  .chart-copy .chart {
+    margin: 15px 0 13px;
+    padding-top: 13px;
+    gap: 5px 10px;
+    font-size: 13px;
+  }
+  .chart-copy strong {
+    font-size: 10px;
+    letter-spacing: 0.8px;
+  }
+  .chart-copy > p {
+    font-size: 12px;
+  }
+  .chart-copy .chart dt {
+    font-size: 10px;
+  }
+  .request {
+    padding: 11px 13px;
+    font-size: 13px;
+  }
+  .chart-buttons {
+    gap: 8px;
+  }
+  .chart-buttons button {
+    font-size: 12px;
+    padding: 0 9px;
+  }
+  #flowtools {
+    gap: 6px;
+    font-size: 11px;
+    padding: 0 8px;
+  }
+  #flowtools label,
+  #boxreset {
+    font-size: 11px;
+  }
+  .cine button,
+  #speed {
+    font-size: 10px;
+    min-width: 22px;
+    padding: 0 3px;
+  }
+  #speed {
+    min-width: 40px;
+  }
+  .cine {
+    min-height: 34px;
+    gap: 3px;
+  }
+  .cine svg {
+    width: 16px;
+    height: 16px;
+  }
+  .cine label {
+    font-size: 11px;
+  }
+  #monitor.full #prompt {
+    font-size: 11px;
+    height: 52px;
+    padding: 6px;
+  }
+}
+@media (max-width: 375px) {
+  #live {
+    font-size: 0;
+    width: 9px;
+  }
+  #live:before {
+    margin: 0;
+    vertical-align: middle;
+  }
+  .monitor .top button {
+    padding: 0 5px;
+  }
+  .monitor .top .square {
+    width: 24px;
+  }
+  .chart-buttons #instructions svg {
+    display: none;
+  }
+  .case .avatar {
+    display: none;
+  }
+}
+@media (orientation: landscape) and (max-height: 510px) {
+  body:has(.full) header {
+    display: none;
+  }
+  #monitor.full {
+    inset: 0;
+    height: 100dvh;
+    display: grid;
+    grid-template-columns: 1fr 146px;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  .full .top {
+    grid-column: 1/-1;
+    grid-row: 1;
+    height: 36px;
+  }
+  .full .black {
+    grid-area: 2/1/3/2;
+    height: 100%;
+    aspect-ratio: auto;
+  }
+  .full .actions {
+    grid-area: 2/2/3/3;
+    flex-direction: column;
+    align-self: center;
+    padding: 6px;
+    gap: 6px;
+  }
+  .full .actions button,
+  .full .actions button.square {
+    height: 34px;
+    width: 100%;
+    flex: none;
+  }
+  .full #prompt {
+    display: none !important;
+  }
+  .full .readout {
+    grid-area: 3/2/4/3;
+    justify-content: center;
+  }
+  .full #measurement,
+  .full #window,
+  .full .meter {
+    display: none;
+  }
+  .full .cine,
+  .full #flowtools {
+    grid-area: 3/1/4/2;
+  }
+}
+.field.guided .side {
+  display: none;
+}
+.field.guided .drag {
+  bottom: 3px;
+  font-size: 10px;
+  padding: 4px 8px;
+}
+@media (orientation: landscape) and (max-height: 510px) {
+  #monitor.full:has(.cine:not([hidden])) #prompt[hidden] {
+    display: none !important;
+  }
+}
+@media (max-width: 740px) {
+  .field.guided .drag {
+    display: none;
+  }
+}
+@media (max-width: 380px) {
+  #gel {
+    font-size: 10px;
+    padding: 0 5px;
+  }
+  #gel svg {
+    width: 14px;
+  }
+  .case > span {
+    flex-direction: column;
+    gap: 2px;
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

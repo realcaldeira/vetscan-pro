@@ -808,7 +808,7 @@ const cfg = [
 function preset(c) {
   const k = c.size;
   return {
-    depth: Math.round(clamp(6 * k, 3, 15)),
+    depth: Math.round(clamp((c.lesion === "pyo" ? 7 : 6) * k, 3, 15)),
     freq: Math.round(clamp(9 / Math.pow(k, 0.8), 3, 15)),
     focus: Math.round(clamp(3 * k, 1, 10)),
   };

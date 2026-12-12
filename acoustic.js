@@ -49,7 +49,7 @@ function sector(depth) {
   ids.length = 0;
   const scale = D / depth;
   for (let j = 0; j < H; j++)
-    for (let i = 0; i < W; i++) {
+    for (let i = 0; i < W; i += 2) {
       const x = (i - X) / scale,
         z = (j - Y) / scale + apex,
         r = Math.hypot(x, z) - apex,
@@ -61,27 +61,61 @@ function sector(depth) {
       direction[k] = t;
     }
 }
+// The same phase drives tissue excursion, the respiratory trace and Cine.
+function respiratory(c, t) {
+  const phase = t * (c.species === "Felino" ? 2.19 : 1.68) + c.size * 0.31;
+  return Math.sin(
+    phase - 0.39 * Math.cos(phase) + 0.065 * Math.sin(phase * 0.45),
+  );
+}
+// Anchor both base calipers to the curved wall, not the lesion centre.
+function bladderFloor(q, b) {
+  return (
+    0.025 * q -
+    0.048 * b * (1 - q * q) * Math.sin(3 * q + 0.5) +
+    b *
+      Math.sqrt(
+        Math.max(
+          0,
+          (1 - q * q) * (1 + 0.21 * q + 0.062 * Math.sin(q * 4.8 + 0.4)),
+        ),
+      )
+  );
+}
 function geometry(p, s, c, t) {
   const k = c.size,
     a = rad(s.angle),
     sn = Math.sin(a),
     cs = Math.cos(a),
     tilt = Math.tan(rad(s.tilt));
-  const breath = Math.sin(t * 1.53 - 0.48 * Math.cos(t * 1.53)),
+  const breath = respiratory(c, t),
     push = (s.pressure - 25) * 0.004;
   const slices = organsFor(c)
     .map((o) => {
       let dx = (o.x - p.x) * 0.075 * k,
         dy = (o.y - p.y) * 0.075 * k;
       const hepatic = o.id === "liver" || o.id === "gall";
-      const z = o.z * k + breath * (hepatic ? 0.14 : 0.068) - push;
+      // Intersect the rotated scan plane with an ellipsoidal volume, including
+      // the cross-term. The centre drifts when an oblique slice is off-axis.
+      const z =
+        (o.z * k +
+          breath * (hepatic ? 0.18 : o.id === "bladder" ? 0.04 : 0.09) -
+          push) /
+        Math.cos(rad(s.tilt));
       const offset = dx * cs - dy * sn - z * tilt;
-      const section = Math.sqrt(Math.max(0, 1 - sq(offset / (o.t * k))));
-      const x = dx * sn + dy * cs,
-        rx = (o.w * k * section) / Math.sqrt(1 + 1.35 * sn * sn),
-        ry = o.h * k * section * (1 - 0.0017 * (s.pressure - 25));
+      const long = o.w * k,
+        short = o.t * k;
+      const cross = Math.sqrt(sq(short * cs) + sq(long * sn));
+      const section = Math.sqrt(Math.max(0, 1 - sq(offset / cross)));
+      const x =
+        dx * sn +
+        dy * cs +
+        (offset * sn * cs * (long * long - short * short)) / (cross * cross);
+      const rx = (long * short * section) / cross;
+      const ry = o.h * k * section * (1 - 0.0023 * (s.pressure - 25));
       return {
         ...o,
+        transverse: sn * sn,
         x,
         z,
         rx,
@@ -97,7 +131,8 @@ function geometry(p, s, c, t) {
     .sort((a, b) => b.range - a.range)
     .sort((a, b) => (b.id === "liver") - (a.id === "liver"));
   const target = slices.find((o) => o.id === c.target);
-  const lesion = Math.sqrt(Math.max(0, 1 - sq(target.offset / (c.lt || 0.65))));
+  const lesionDepth = c.lesion === "stone" ? 0.56 : c.lt || 0.65;
+  const lesion = Math.sqrt(Math.max(0, 1 - sq(target.offset / lesionDepth)));
   let cx = target.x,
     cz = target.z,
     width = target.rx,
@@ -109,8 +144,7 @@ function geometry(p, s, c, t) {
     dy = 0;
   } else if (c.lesion === "bmass") {
     cx += 0.35 * target.rx;
-    cz += 0.937 * target.ry - 0.3;
-    width = 0.7 * lesion;
+    width = 0.65 * lesion;
     dy = 0;
   } else if (c.lesion === "snod") {
     cx += 0.55;
@@ -119,12 +153,16 @@ function geometry(p, s, c, t) {
     dy = 0;
   } else if (c.lesion === "preg") {
     width = 0.935 * target.rx;
-    dy = 0;
+    dy = 0.047;
   }
-  const ends = [-1, 1].map((d) => ({
-    x: X + ((cx + width * d) * D) / s.depth,
-    y: Y + ((cz + dy * d) * D) / s.depth,
-  }));
+  const ends = [-1, 1].map((d) => {
+    const ex = cx + width * d;
+    const ez =
+      c.lesion === "bmass" && target.rx > 0
+        ? target.z + bladderFloor((ex - target.x) / target.rx, target.ry) - 0.04
+        : cz + dy * d;
+    return { x: X + (ex * D) / s.depth, y: Y + (ez * D) / s.depth };
+  });
   const inView = ends.every((e) => {
     let u = ((e.x - X) * s.depth) / D,
       v = ((e.y - Y) * s.depth) / D + apex;
@@ -143,7 +181,8 @@ function geometry(p, s, c, t) {
     breath,
     inView,
     lesion,
-    size: 2 * width,
+    size:
+      (Math.hypot(ends[1].x - ends[0].x, ends[1].y - ends[0].y) * s.depth) / D,
     t,
   };
 }
@@ -162,19 +201,85 @@ for (let i = 0; i < 256; i++) {
   tone[i] = 255 * (0.8 * Math.pow(t, 0.97) + 0.2 * t * t * (3 - 2 * t));
 }
 const trail = new Uint8Array(W * H);
+const flowMap = new Int8Array(W * H);
+const rampColor = new Uint32Array(255);
+for (let m = -127; m <= 127; m++) {
+  const t = Math.abs(m) / 127;
+  rampColor[m + 127] =
+    m > 0
+      ? (124 + 131 * t) | ((190 * t * t) << 8) | (15 << 16)
+      : 16 | ((39 + t * 176) << 8) | ((131 + t * 124) << 16);
+}
+// Reconstruct the interleaved scan lines. Neighbouring beams and range gates
+// broaden the point response away from the focus without blurring the HUD.
+function reconstruct(s, color, g) {
+  const limit = s.flowScale || 32;
+  let positive = 0,
+    negative = 0;
+  for (let n = 0; n < ids.length; n++) {
+    const k = ids[n],
+      r = dist[k];
+    const spread = clamp(
+      0.08 + 0.041 * Math.abs(r - s.focus) + 0.012 * (10 - s.freq),
+      0.04,
+      0.27,
+    );
+    const centre = trail[k],
+      l = trail[k - 2],
+      h = trail[k + 2];
+    const axial = (trail[k + W] + trail[k - W] - centre * 2) * 0.125;
+    const v = clamp(centre + (l + h - 2 * centre) * spread + axial, 0, 255) | 0;
+    const next = clamp((centre + h) * 0.5 + axial * 0.5, 0, 255) | 0;
+    let left = v * 65793,
+      right = next * 65793;
+    if (
+      color &&
+      Math.abs(direction[k] - (s.box || 0)) < 0.46 &&
+      r > 0.9 &&
+      r < s.depth * 0.86
+    ) {
+      const vel = flowMap[k];
+      if (vel) {
+        // Fold signed model velocities at the selected Nyquist limit.
+        let f = vel / limit;
+        f -= 2 * Math.floor((f + 1) * 0.5);
+        if (f > 0.03) positive++;
+        else if (f < -0.03) negative++;
+        const rgb = rampColor[127 + Math.round(127 * f)];
+        left = rgb;
+        right = flowMap[k + 2]
+          ? rgb
+          : ((rgb & 0xfefefe) >> 1) + ((right & 0xfefefe) >> 1);
+      }
+    }
+    buffer[k] = 0xff000000 | left;
+    buffer[k + 1] = 0xff000000 | right;
+  }
+  g.bothFlows = positive > 12 && negative > 12;
+}
 let persistence = false;
 function renderEcho(p, s, c, gel, color, thi, g) {
   sector(s.depth);
   buffer.fill(0xff060402);
   const scale = D / s.depth,
     dr = 60 / s.dr,
-    tx = 100 + p.y * 2.5 + p.x * 0.41,
+    tx = 100 + p.y * 2.5 + p.x * 0.41 + c.name.charCodeAt(0) * 1.63,
     ty = p.x * 2.3 + s.angle * 0.28 + s.tilt * 0.6;
-  const pulse = 0.71 + 0.29 * Math.sin(g.t * 8.4 + 0.3 * Math.sin(g.t * 8.4));
+  const phase = (g.t * (c.species === "Felino" ? 2.16 : 1.54)) % 1;
+  const pulse =
+    0.36 +
+    0.64 * Math.exp(-sq((phase - 0.17) / 0.114)) +
+    0.15 * Math.exp(-sq((phase - 0.43) / 0.11));
+  const cs = Math.cos(rad(s.angle)),
+    sn = Math.sin(rad(s.angle));
+  const scaleX = p.y * 0.075 * c.size,
+    scaleY = p.x * 0.075 * c.size;
   const beat = 0.5 + 0.5 * Math.sin(g.t * 24),
     size = c.size,
     stamp = Math.imul((g.t * 997) | 0, 7919),
     keep = persistence && gel;
+  if (!persistence) trail.fill(0);
+  if (color) flowMap.fill(0);
   const power = gel
     ? clamp(s.pressure / 15) * clamp(1 - Math.max(0, s.pressure - 50) * 0.009)
     : 0;
@@ -190,16 +295,28 @@ function renderEcho(p, s, c, gel, color, thi, g) {
       r = dist[k],
       theta = direction[k];
     // Multi-scale scatterers anchored to the tissue rather than the display.
-    const shift = clamp(r * 0.63) * g.breath * 0.075;
-    const u = x * zoom + tx * 0.037,
-      v = (z - shift) * zoom + ty * 0.046;
+    const shift =
+      clamp(r * 0.7) * g.breath * (0.042 + clamp((245 - p.y) / 86) * 0.113);
+    const tiltDepth = s.tilt * 0.01745 * z;
+    const world =
+      scaleX +
+      x * cs -
+      tiltDepth * sn +
+      0.43 * (scaleY + x * sn + tiltDepth * cs);
+    const u = (world + 0.57 * x * sn) * 0.93 + c.id.length * 9.81;
+    const v = z - shift + 0.31 * (scaleY + x * sn + tiltDepth * cs) + 0.03 * x;
     const rough = field(3.2 * u, 4.2 * v),
       mid = field(9 * u, 21 * v),
       micro = field(u * 21, v * 48);
     const sharp = 1 / (1 + 0.24 * Math.abs(r - s.focus));
-    const lat = theta * (74 + 62 * sharp) * zoom + tx * 0.83,
+    const lat =
+        theta * (72 + 55 * sharp) * zoom +
+        (scaleX * cs + scaleY * sn) * 12.8 +
+        ty * 0.017,
       ax = (r - shift) * zoom * 31 + ty * 0.71;
-    const amp = Math.hypot(field(lat, ax), field(lat + 311.7, ax + 97.3));
+    const amp = Math.sqrt(
+      sq(field(lat, ax)) + sq(field(lat + 311.7, ax + 97.3)),
+    );
     const grain =
       clamp((Math.log(amp + 0.14) + 0.1) * 1.55, -2.2, 2) * 0.86 +
       mid * 0.3 * (1 - sharp * 0.5);
@@ -215,9 +332,22 @@ function renderEcho(p, s, c, gel, color, thi, g) {
       Math.sin((v + 0.19 * w + 0.12 * streak + 0.32 * u) * 3.8),
     );
     echo += clamp(1 - fiber * 4) * clamp(rough + 0.38) * 67;
-    const fascia = r + 0.036 * Math.sin(x * 4 + tx * 0.06) + 0.015 * rough;
-    if (r < 1.05) {
+    const fascia =
+      ((r +
+        0.045 * Math.sin(x * 3 + tx * 0.06) +
+        0.02 * rough +
+        0.044 * w +
+        0.024 * streak) *
+        (1 + 0.0028 * (s.pressure - 25))) /
+      Math.sqrt(size);
+    const near = clamp((1.15 - fascia) * 6);
+    const layers = Math.abs(
+      Math.sin((v + 0.08 * w + 0.2 * Math.sin(u * 1.9)) * 5.2),
+    );
+    echo += clamp(1 - layers * 6) * clamp(0.7 + streak) * 42;
+    if (near > 0) {
       const line = Math.abs(fascia - 0.53);
+      const deep = echo;
       if (r < 0.085) echo = 185 + grain * 42 - 1100 * r;
       else if (fascia < 0.5)
         echo =
@@ -226,6 +356,7 @@ function renderEcho(p, s, c, gel, color, thi, g) {
       reflect +=
         115 * clamp(1 - line * 23) +
         83 * clamp(1 - Math.abs(fascia - 0.85) * 30);
+      echo = deep + (echo - deep) * near;
     }
     // Thin specular interfaces and divergent propagation behind fluid/mineral.
     for (let h = 0; h < g.slices.length; h++) {
@@ -240,6 +371,7 @@ function renderEcho(p, s, c, gel, color, thi, g) {
         o.id !== "liver"
       )
         continue;
+      if (o.id === "bladder" && Math.abs(dx) > a * 2.5 && dz < 0) continue;
       const q = dx / a,
         local = dz - 0.05 * q + 0.018 * rough;
       const e = q * q + sq(local / b),
@@ -250,14 +382,28 @@ function renderEcho(p, s, c, gel, color, thi, g) {
         const thick = o.path === "sediment";
         const edge =
           sq(q) +
-          sq((dz - 0.025 * q + 0.011 * rough + 0.026 * w) / b) /
-            (1 + 0.21 * q) +
+          sq(
+            (dz -
+              0.025 * q +
+              0.011 * rough +
+              0.026 * w +
+              0.048 * b * (1 - q * q) * Math.sin(3 * q + 0.5)) /
+              b,
+          ) /
+            Math.max(
+              0.48,
+              1 + 0.21 * q + 0.062 * Math.sin(q * 4.8 + 0.4) + 0.035 * w,
+            ) +
           jag * 0.44 +
           (thick ? 0.07 * rough : 0);
         const ray = ((x * (o.z + apex)) / (z + apex) - o.x) / a;
         if (edge < (thick ? 1.25 : 1.12)) {
           const wall = clamp(1 - Math.abs(edge - 1) * (thick ? 4.2 : 9));
-          let lumen = 4 + Math.abs(grain) * 3 + clamp(0.45 - dz) * 6;
+          let lumen =
+            2 +
+            Math.abs(grain) * 2 +
+            clamp(0.45 - dz) * 5 +
+            16 * clamp(edge * 3.5 - 2.7) * Math.abs(grain);
           if (thick) {
             const level = dz - b * 0.36 - 0.05 * Math.sin(dx * 3 + 1);
             if (level > 0)
@@ -267,20 +413,25 @@ function renderEcho(p, s, c, gel, color, thi, g) {
           }
           sample =
             (edge < 1 ? lumen : echo) +
-            wall * (153 - 76 * Math.abs(q) + 30 * grain);
+            wall * (168 - 112 * Math.abs(q) + 39 * grain + 12 * streak) +
+            34 * clamp(1 - Math.abs(edge - 1.08) * 25);
           if (o.path === "bmass" && g.lesion > 0.05 && edge < 1.04) {
             const mx = dx - 0.35 * a,
-              mz = dz - 0.937 * b + 0.34;
+              mz = dz - bladderFloor(q, b);
             const me =
-              sq(mx / (0.74 * g.lesion)) +
-              sq(mz / (0.45 * g.lesion)) +
+              sq(mx / (0.65 * g.lesion)) +
+              sq(mz / (0.76 * g.lesion)) +
               0.2 * Math.sin(mx * 13 + 1) * Math.sin(mz * 10 + mx * 4) +
               0.13 * rough +
               0.1 * streak;
             if (me < 1) {
               sample =
                 84 + grain * 27 + rough * 19 + mid * 9 + 24 * clamp(me * 3 - 2);
-              flux = mid > 0.55 && me < 0.7 ? 1 : 0;
+              flux =
+                Math.abs(mx + 0.08 * Math.sin(mz * 7) + 0.03 * mid) < 0.065 &&
+                me < 0.75
+                  ? 1
+                  : 0;
             }
           }
         }
@@ -302,16 +453,31 @@ function renderEcho(p, s, c, gel, color, thi, g) {
             clamp((0.87 - Math.abs(ray)) * 4) *
             clamp(1.26 - dz * 0.18) *
             o.section;
-          shadow *= 1 - 0.56 * clamp(1 - Math.abs(Math.abs(ray) - 1) * 10);
+          shadow *=
+            1 -
+            0.48 * clamp(1 - Math.abs(Math.abs(ray) - 1) * 10) * clamp(dz * 3);
         }
-        if (o.path === "stone" && Math.abs(o.offset) < 0.57) {
+        if (o.path === "stone" && g.lesion > 0.08) {
           const sx = o.x + 0.19,
-            sz = o.z + b * 0.76,
+            sz = o.z + b * 0.81,
             ax = (x * (sz + apex)) / (z + apex) - sx;
-          const stone = sq((x - sx) / 0.31) + sq((z - sz) / 0.16);
-          if (stone < 1.1 && z < sz) sample = 260 + grain * 26;
-          if (z > sz - 0.015)
-            shadow *= 1 - 0.97 * clamp((0.32 - Math.abs(ax)) * 14);
+          const half = 0.31 * g.lesion;
+          const cap =
+            sz -
+            0.185 * Math.sqrt(Math.max(0, 1 - sq(ax / half))) +
+            0.018 * rough;
+          const line = clamp((half - Math.abs(ax)) * 29);
+          if (line && z > cap - 0.042) {
+            const wall = clamp(1 - Math.abs(z - cap) * 13);
+            sample =
+              (echo * 0.15 + wall * (333 + 41 * grain)) * line +
+              echo * (1 - line);
+            shadow *=
+              1 -
+              clamp((z - cap - 0.015) * 13) *
+                clamp((half + 0.02 - Math.abs(ax)) * 14) *
+                0.95;
+          }
         }
       } else if (o.id === "left" || o.id === "right") {
         const ck = o.path === "ckd";
@@ -326,20 +492,33 @@ function renderEcho(p, s, c, gel, color, thi, g) {
           sample +=
             clamp(1 - Math.abs(rim - 1) * 13) * (105 - 45 * Math.abs(q));
           const center = local / b - 0.09 * Math.cos(q * 4) + 0.035 * w;
+          const arch = Math.atan2(center, q);
+          const column = Math.cos(
+            arch * (8 - 3 * o.transverse) + 0.38 * rough + q * 1.1,
+          );
+          const renalTexture =
+            clamp((0.86 - Math.abs(q)) * 4) * clamp((1.04 - rim) * 6);
           const med = sq(q / 0.8) + sq(center / 0.66) + 0.076 * rough;
           const crest = clamp((1 - med) * 5) * (ck ? 0.38 : 1);
           sample +=
             (51 +
               grain * 19 +
               rough * 9 +
-              17 * Math.cos(q * 18 + center * 3) -
+              17 * column * renalTexture -
               sample) *
             crest;
           const pole = Math.abs(
             center + 0.065 * Math.sin(q * 10) + rough * 0.087,
           );
-          const sinus = clamp((0.31 - 0.59 * q * q - pole + 0.032 * mid) * 11);
+          const sinus = clamp(
+            (0.3 - 0.66 * q * q - pole + 0.06 * mid + 0.058 * column) * 11,
+          );
           sample += (156 + grain * 43 + streak * 21 - sample) * sinus;
+          sample +=
+            renalTexture *
+            (1 - sinus) *
+            (ck ? 0.21 : 1) *
+            (23 * clamp((column - 0.55) * 3) - 17 * clamp(0.2 - column));
           // Tapering hilum and paired branches, in local renal coordinates.
           const m = center + 0.05 * rough + 0.019 * mid;
           const trunk = Math.abs(q + 0.09 - 0.24 * m + 0.084 * Math.sin(m * 7));
@@ -367,34 +546,52 @@ function renderEcho(p, s, c, gel, color, thi, g) {
           if (o.path === "hydro") {
             const ang = Math.atan2(center, q + 0.02);
             const rr = Math.sqrt(sq((q + 0.02) / 0.6) + sq(center / 0.56));
-            const lim = 0.8 + 0.17 * Math.cos(ang * 5 + 0.6) + 0.05 * rough;
+            const lim =
+              0.74 +
+              0.24 * Math.cos(ang * 5 + 0.6) +
+              0.053 * rough +
+              0.1 * Math.sin(3 * ang) +
+              0.04 * w;
             if (
               rr < lim ||
               (center > 0.2 && Math.abs(q + 0.05 - 0.16 * center) < 0.085)
             ) {
               sample = 5 + Math.abs(grain) * 3;
               flux = 0;
-            } else if (rr < lim + 0.13) sample += (152 - sample) * 0.8;
+            } else if (rr < lim + 0.13)
+              sample += (157 + grain * 32 - sample) * clamp(1 - (rr - lim) * 8);
           } else if (o.path === "pkd") {
             for (let n = 0; n < CYSTS.length; n++) {
               const cy = CYSTS[n];
               const gap =
-                Math.hypot((q - cy[0]) * a, (center - cy[1]) * b) -
-                cy[2] * o.section -
-                0.03 * rough;
+                Math.hypot((q - cy[0]) * a, (local / b - cy[1]) * b) -
+                cy[2] *
+                  Math.sqrt(
+                    clamp(
+                      1 -
+                        sq(
+                          (o.offset + 0.18 * Math.sin(n * 2.5)) /
+                            (cy[2] + 0.24),
+                        ),
+                    ),
+                  ) -
+                0.017 * rough;
+              if (local > cy[1] * b && Math.abs((q - cy[0]) * a) < cy[2])
+                boost += 9 * clamp(gap * 5);
               if (gap < 0) {
                 sample = 5 + Math.abs(grain) * 3;
                 flux = 0;
                 break;
               }
-              if (gap < 0.05) sample = 150 + grain * 20;
+              if (gap < 0.07)
+                sample += (151 + grain * 34 - sample) * clamp(1 - gap * 15);
             }
           }
         }
       } else if (o.id === "liver") {
         if (e + jag + 0.11 * q * w + 0.06 * streak < 1.03) {
           const fat = o.path === "fatty";
-          sample = 76 + grain * 23 + rough * 8 + w * 8;
+          sample = 77 + grain * 27 + rough * 10 + w * 9 + streak * 6;
           if (fat)
             sample +=
               (128 +
@@ -415,7 +612,17 @@ function renderEcho(p, s, c, gel, color, thi, g) {
           const side =
             hx > 0.85 ? Math.abs(hz + 0.68 + (hx - 0.85) * 0.4 + 0.07 * w) : 5;
           const v1 = Math.min(trunk, branch * 1.48, duct * 1.59, side * 2);
-          const radius = 0.124 - 0.034 * Math.abs(hx) + 0.012 * rough;
+          const radius =
+            0.135 - 0.034 * Math.abs(hx) + 0.014 * rough - 0.057 * o.transverse;
+          const portal =
+            sq((hx - 1.32) / 0.22) + sq((hz - 0.38) / 0.15) + 0.12 * rough;
+          const portal2 =
+            sq((hx + 1.86) / 0.14) + sq((hz - 0.1) / 0.12) + 0.13 * rough;
+          const node = Math.min(portal, portal2);
+          if (node < 1.45) {
+            sample = node < 0.9 ? 14 + grain * 6 : 125 + grain * 29;
+            flux = node < 0.9 ? -1 : 0;
+          }
           const boundary = clamp(1 - Math.abs(v1 - radius) * 27);
           const blood = clamp((radius - v1) * 29);
           sample +=
@@ -434,15 +641,15 @@ function renderEcho(p, s, c, gel, color, thi, g) {
               sample = ce < 0.94 ? 4 + Math.abs(grain) * 2 : 132 + grain * 20;
               flux = 0;
             }
-            if (dz > 0.72)
+            if (dz > 0.27 + 0.43 * g.lesion)
               boost +=
                 44 *
                 clamp(
-                  (0.57 * g.lesion -
+                  (0.58 * g.lesion -
                     Math.abs(
                       (x * (o.z + 0.27 + apex)) / (z + apex) - o.x + 0.52,
                     )) *
-                    7,
+                    5,
                 );
           }
         }
@@ -450,6 +657,7 @@ function renderEcho(p, s, c, gel, color, thi, g) {
         const lens =
           e +
           q * 0.29 +
+          0.22 * Math.sin(q * 3.41 + 0.2) * q +
           local * 0.42 +
           jag +
           (0.25 * Math.sin(q * 3.4) * local) / b +
@@ -489,9 +697,11 @@ function renderEcho(p, s, c, gel, color, thi, g) {
           const wall = clamp(1 - Math.abs(ge - 1) * (muc ? 4.6 : 10));
           let lumen = 5 + Math.abs(grain) * 3;
           if (muc) {
-            const rr = Math.sqrt(ge),
+            const rr = Math.sqrt(Math.max(0, ge)),
               ang = Math.atan2(local / b, q);
-            const ray = Math.abs(Math.sin(ang * 6 + 0.4 * rough));
+            const ray = Math.abs(
+              Math.sin(ang * 6 + 0.45 * rough + 0.72 * w + 0.42 * rr),
+            );
             lumen =
               rr < 0.46 + 0.1 * Math.cos(ang * 6)
                 ? 122 + grain * 22
@@ -514,19 +724,35 @@ function renderEcho(p, s, c, gel, color, thi, g) {
           const ge = e + 0.03 * rough;
           if (ge < 1.3) {
             let lumen = 5 + Math.abs(grain) * 3;
-            const ex = dx + 0.08 * a,
-              ez = dz - 0.5 * b;
-            if (sq(ex / (0.44 * a)) + sq(ez / (0.21 * b)) + 0.14 * rough < 1)
-              lumen = 118 + grain * 24;
-            if (sq((ex - 0.12 * a) / (0.085 * a)) + sq(ez / (0.085 * b)) < 1) {
-              lumen = 38 + 150 * beat;
+            const nx = q + 0.06,
+              ny = local / b;
+            const arc = 0.54 - 1.2 * sq(nx) - 0.08 * nx + 0.022 * rough;
+            const head = sq((nx + 0.31) / 0.2) + sq((ny - 0.36) / 0.22);
+            const torso =
+              sq(nx / 0.51) + sq((ny - arc) / (0.17 - 0.09 * clamp(nx * 2)));
+            const edge = Math.min(head, torso) + 0.08 * rough;
+            if (edge < 1) {
+              lumen =
+                88 +
+                grain * 22 +
+                rough * 13 +
+                streak * 8 +
+                48 * clamp((edge - 0.6) * 3);
+              if (head < 0.44) lumen *= 0.58;
+              lumen += 55 * clamp(1 - Math.abs(ny - arc - 0.092) * 32);
+            }
+            const beatEdge =
+              sq((nx + 0.055) / (0.071 + 0.025 * beat)) +
+              sq((ny - 0.491) / (0.048 + 0.029 * beat));
+            if (beatEdge < 1.5) {
+              lumen = beatEdge < 0.88 ? 22 + 112 * beat : 161 + 40 * beat;
               flux = beat > 0.5 ? 1 : -1;
             }
-            if (
-              Math.abs(ge - 0.5 - 0.12 * Math.sin(q * 5)) < 0.022 &&
-              dz < 0.2 * b
-            )
-              lumen = 96 + grain * 20;
+            const membrane = Math.abs(
+              ge - 0.49 - 0.1 * Math.sin(q * 5) - 0.012 * rough,
+            );
+            if (membrane < 0.03 && ny < 0.32 && edge > 1)
+              lumen += clamp(1 - membrane * 34) * (123 + grain * 32);
             sample =
               (ge < 0.88 ? lumen : 84 + grain * 20 + rough * 8) +
               clamp(1 - Math.abs(ge - 0.93) * 12) * 62 +
@@ -580,13 +806,15 @@ function renderEcho(p, s, c, gel, color, thi, g) {
             const fatty = sq((q + 0.16) / 0.3) + sq(local / b / 0.34 - 0.2);
             const turn = Math.atan2(local / b, q);
             const layer = Math.sin(
-              (Math.sqrt(ring) + 0.035 * Math.sin(turn * 3 + 1) + 0.03 * w) *
-                17.6,
+              (Math.sqrt(Math.max(0, ring)) +
+                0.035 * Math.sin(turn * 3 + 1) +
+                0.03 * w) *
+                18.2,
             );
             sample =
               (fatty < 1 + 0.25 * rough
                 ? 158 + 14 * streak
-                : 94 + 62 * clamp(layer * 3 - 0.2, -1, 1)) +
+                : 91 + 56 * clamp(layer * 1.56 - 0.2 + streak * 0.17, -1, 1)) +
               grain * 26 +
               rough * 9;
           } else
@@ -614,7 +842,7 @@ function renderEcho(p, s, c, gel, color, thi, g) {
         }
       }
       if (sample > -9000) {
-        const blend = clamp(o.section * 2.5 - 0.34);
+        const blend = clamp(o.section * 2.3 - 0.34);
         echo += (sample - echo) * blend;
         flow = flux;
       }
@@ -625,9 +853,14 @@ function renderEcho(p, s, c, gel, color, thi, g) {
         0.025 * field(theta * 149, 3)) /
       (1 + r * (0.012 + 0.0044 * freq));
     const backscatter = echo + reflect + boost;
+    // Depth-dependent penetration, stronger echoes near interfaces and a
+    // small elevational contribution from adjacent scan planes.
+    const depthLoss = clamp(1 - 0.0014 * r * freq, 0.65, 1);
+    const ambient = clamp(r * 0.24) * Math.max(0, grain + 0.35) * 3;
     const hiss =
       Math.abs(noise[(k + stamp) & 1048575]) * (2 + (7 * r) / s.depth);
-    let val = power * (shadow * loss * backscatter + hiss);
+    let val =
+      power * (shadow * loss * depthLoss * backscatter + hiss + ambient);
     if (thi) val = (val - 13) * 1.21 + micro * 4;
     if (!power) {
       val =
@@ -643,23 +876,14 @@ function renderEcho(p, s, c, gel, color, thi, g) {
     let gray = tone[clamp(val, 1, 255) | 0];
     if (keep) gray = (gray * 0.6 + trail[k] * 0.4) | 0;
     trail[k] = gray;
-    let rgb = gray * 65793;
-    if (
-      color &&
-      flow &&
-      r > 0.9 &&
-      r < s.depth * 0.86 &&
-      Math.abs(theta) < 0.48 &&
-      power > 0.5
-    ) {
-      const bright = clamp(pulse * 0.81 + 0.17 * grain + 0.15, 0, 1);
-      rgb =
-        flow > 0
-          ? (164 + 90 * bright) | ((bright * 157) << 8) | (25 << 16)
-          : 22 | ((69 + bright * 133) << 8) | ((193 + bright * 60) << 16);
+    if (color && flow && power > 0.5) {
+      const speed = flow > 0 ? 7 + 18 * pulse : 9 + 6 * pulse;
+      flowMap[k] = Math.round(
+        flow * speed * clamp(0.86 + 0.105 * rough + 0.07 * grain, 0.4, 1.18),
+      );
     }
-    buffer[k] = 0xff000000 | rgb;
   }
+  reconstruct(s, color, g);
   persistence = true;
   ctx.putImageData(pixels, 0, 0);
 }

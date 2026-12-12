@@ -75,7 +75,12 @@ let frames = [],
 const stash = "vetscan-v5-plantao";
 let results = {};
 try {
-  results = JSON.parse(localStorage.getItem(stash)) || {};
+  const saved = JSON.parse(localStorage.getItem(stash)) || {};
+  for (const { id } of cases) {
+    const xp = saved[id]?.xp;
+    if (Number.isInteger(xp) && xp > 0 && xp <= 100)
+      results[id] = { xp, stars: xp >= 85 ? 3 : xp >= 60 ? 2 : 1 };
+  }
 } catch {}
 const ranks = [
   [0, "Estagiário"],
@@ -91,7 +96,10 @@ function save() {
   } catch {}
   const total = Object.values(results).reduce((a, b) => a + b.xp, 0);
   $("xp").textContent = total + " XP";
-  $("rank").textContent = ranks.findLast((r) => total >= r[0])[1];
+  $("rank").textContent = ranks
+    .slice()
+    .reverse()
+    .find((r) => total >= r[0])[1];
   $("count").textContent = done() + "/" + cases.length;
 }
 const face = (c) => "background-image:url(patients/" + c.id + ".webp)";
@@ -125,12 +133,20 @@ function rounded(c, x, y, w, h, r, fill) {
 }
 function labelXY(o) {
   const pos = mapXY(o);
-  return {
-    tx: o.side === "L" || pos.x < 150 ? 62 : pos.x > 200 ? 286 : 175,
-    ty: pos.y + (o.id === "bowel" ? 20 : -21),
-  };
+  const [tx, ty] = {
+    gall: [66, 140],
+    right: [58, 195],
+    liver: [195, 118],
+    left: [286, 171],
+    spleen: [293, 241],
+    uterus: [58, 259],
+    bladder: [180, 326],
+    bowel: [180, 244],
+  }[o.id];
+  return { tx, ty: clamp(mapXY({ x: 175, y: ty }).y, 134, 448) };
 }
 function patient() {
+  body.parentElement.classList.toggle("guided", guide);
   const c = bc;
   ratio = clamp((body.clientHeight * 2) / (3 * body.clientWidth), 1, 1.53);
   c.setTransform(2, 0, 0, 2, 0, 0);
@@ -143,6 +159,14 @@ function patient() {
   const a = mapXY(p);
   c.save();
   c.translate(a.x, a.y);
+  const contactShade = c.createRadialGradient(1, 2, 4, 0, 1, 33);
+  contactShade.addColorStop(
+    0,
+    "rgba(66,29,20," + (0.21 + s.pressure * 0.003) + ")",
+  );
+  contactShade.addColorStop(1, "#37180e00");
+  c.fillStyle = contactShade;
+  c.fillRect(-34, -34, 68, 68);
   if (gel) {
     const gelLight = c.createRadialGradient(0, 0, 4, 0, 0, 37);
     gelLight.addColorStop(0, "#92ecff37");
@@ -156,9 +180,9 @@ function patient() {
     c.ellipse(-4, 3, 23, 15, -0.4, 1.7, 3);
     c.stroke();
   }
-  c.rotate(rad(s.angle));
+  c.rotate(-rad(s.angle));
   c.lineWidth = 3;
-  c.strokeStyle = "#75ffe4";
+  c.strokeStyle = gel && s.pressure >= 12 ? "#75ffe4" : "#fac078";
   c.shadowBlur = 12;
   c.shadowColor = "#009e93";
   c.beginPath();
@@ -169,11 +193,20 @@ function patient() {
   // Model the handpiece independently of the marker at the acoustic footprint.
   c.save();
   c.translate(a.x, a.y);
-  c.rotate(0.82 + rad(s.tilt) * 0.62 + rad(s.angle) * 0.25);
+  const turn = 0.92 + rad(s.tilt) * 0.65 + rad(s.angle) * 0.28;
+  c.rotate(turn);
+  c.scale(1, 1 - 0.0012 * s.pressure);
   c.shadowColor = "#0a0d1aa0";
   c.shadowBlur = 16;
   c.shadowOffsetY = 9;
-  const cable = new Path2D("M0 -79 C-10 -170 -160 -100 -83 -300");
+  const cable = new Path2D();
+  cable.moveTo(0, -79);
+  const dx = 427 - a.x,
+    dy = (48 - a.y) / (1 - 0.0012 * s.pressure);
+  const ex = dx * Math.cos(turn) + dy * Math.sin(turn),
+    ey = -dx * Math.sin(turn) + dy * Math.cos(turn);
+  cable.bezierCurveTo(-5, -162, ex - 93, ey + 75, ex, ey);
+
   for (const [width, ink] of [
     [10, "#515862"],
     [8, "#aeb3bc"],
@@ -187,7 +220,11 @@ function patient() {
   c.shadowColor = "#0007";
   rounded(c, -8, -90, 16, 32, 5, "#64717d");
   for (let y = -87; y < -68; y += 4) rounded(c, -9, y, 18, 2, 1, "#b3c0c9");
-  rounded(c, -18, -15, 36, 18, 8, "#263449");
+  const foot = c.createLinearGradient(-18, 0, 18, 0);
+  ["#182536", "#445368", "#66788a", "#1c2637"].forEach((v, i) =>
+    foot.addColorStop(i / 3, v),
+  );
+  rounded(c, -18, -15, 36, 18, 8, foot);
   const shell = c.createLinearGradient(-18, 0, 18, 0);
   ["#687689", "#c5ced6", "#fff", "#edf0f4", "#8694a8"].forEach((v, i) =>
     shell.addColorStop(i / 4, v),
@@ -203,16 +240,32 @@ function patient() {
   c.fill();
   c.shadowColor = "#0000";
   rounded(c, -18, -14, 36, 4, 1, "#677adc");
-  rounded(c, -3, -26, 6, 6, 3, "#22caae");
+  rounded(c, -3, -26, 6, 6, 3, gel && s.pressure >= 12 ? "#22caae" : "#ffb250");
+  c.font = "bold 6px monospace";
+  c.fillStyle = "#49586c";
+  c.textAlign = "center";
+  c.fillText("MC", 0, -41);
+  for (let i = 0; i < 4; i++)
+    rounded(c, -8, -58 + i * 3, 16, 1, 1, "#37405b3d");
   c.restore();
   if (guide) {
     c.fillStyle = "#050e1e47";
     c.fillRect(0, 0, 350, 525);
     for (const o of organsFor(C())) {
       const pos = mapXY(o),
+        { tx, ty } = labelXY(o);
+      c.strokeStyle = o.id === C().target ? "#84ffdb" : "#ffffffa0";
+      c.lineWidth = 1.6;
+      c.beginPath();
+      c.moveTo(tx, ty);
+      c.lineTo(pos.x, pos.y);
+      c.stroke();
+    }
+    for (const o of organsFor(C())) {
+      const pos = mapXY(o),
         active = o.id === C().target;
       c.textAlign = "center";
-      c.font = "bold 13px sans-serif";
+      c.font = "bold 14px sans-serif";
       const { tx, ty } = labelXY(o);
       const width = c.measureText(o.name).width + 16;
       rounded(
@@ -300,16 +353,17 @@ function monitor() {
   c.fill();
   if (color) {
     const cy = Y - apex * scale;
+    const axis = Math.PI / 2 - s.box;
     c.strokeStyle = "#dee5ff94";
     c.lineWidth = 1.3;
     c.beginPath();
-    c.arc(X, cy, (apex + 0.9) * scale, Math.PI / 2 - 0.48, Math.PI / 2 + 0.48);
+    c.arc(X, cy, (apex + 0.9) * scale, axis - 0.46, axis + 0.46);
     c.arc(
       X,
       cy,
       (apex + s.depth * 0.86) * scale,
-      Math.PI / 2 + 0.48,
-      Math.PI / 2 - 0.48,
+      axis + 0.46,
+      axis - 0.46,
       true,
     );
     c.closePath();
@@ -320,6 +374,12 @@ function monitor() {
     );
     c.fillStyle = gradient;
     c.fillRect(20, 310, 12, 103);
+    c.textAlign = "left";
+    c.fillStyle = "#efeee8";
+    c.font = "14px monospace";
+    c.fillText("+" + s.flowScale, 38, 321);
+    c.fillText("−" + s.flowScale, 38, 413);
+    c.fillText("cm/s", 19, 435);
   }
   c.fillStyle = "#99a9be";
   c.textAlign = "left";
@@ -330,6 +390,37 @@ function monitor() {
   );
   c.textAlign = "right";
   c.fillText("F " + s.focus + " cm   " + s.angle + "°", W - 20, H - 20);
+  // The same phase used to render the slice drives the respiration strip.
+  c.save();
+  c.translate(311, H - 25);
+  c.textAlign = "left";
+  c.fillStyle = "#849ca3";
+  c.font = "13px monospace";
+  c.fillText("RESP", 0, 4);
+  c.strokeStyle = "#68d6b7";
+  c.lineWidth = 1.7;
+  c.beginPath();
+  for (let i = 0; i <= 138; i++) {
+    const y = -9 * respiratory(C(), g.t - (138 - i) / 24);
+    if (i === 0) c.moveTo(44, y);
+    else c.lineTo(44 + i, y);
+  }
+  c.stroke();
+  c.fillStyle = "#7df4d4";
+  c.beginPath();
+  c.arc(182, -9 * g.breath, 3, 0, 7);
+  c.fill();
+  c.restore();
+  if (frozen && frames.length) {
+    const ago = Math.max(0, frames.at(-1).g.t - g.t);
+    c.fillStyle = "#ffdb85";
+    c.textAlign = "right";
+    c.fillText(
+      (ago > 0.004 ? "−" : "") + ago.toFixed(2).replace(".", ",") + " s",
+      W - 78,
+      84,
+    );
+  }
   if (assist && measuring && C().measure && eligible()) {
     for (const e of g.ends) {
       c.beginPath();
@@ -398,11 +489,11 @@ const length = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const distance = () =>
   ((length(...points) * s.depth) / D).toFixed(2).replace(".", ",");
 const planeOK = () => (C().trans ? s.angle >= 70 : s.angle <= 20);
-const flowOK = () => !C().doppler || color;
+const flowOK = () => !C().doppler || (color && g.bothFlows);
 const focal = { stone: 0.6, cyst: 0.84, bmass: 0.8, snod: 0.8 };
 function quality() {
   const a = g.target;
-  if (!gel || s.pressure < 8) return 0;
+  if (!gel || s.pressure < 12 || s.pressure > 65) return 0;
   const loss =
     a.range * 21 +
     Math.abs(s.gain - 52) * 0.72 +
@@ -416,11 +507,15 @@ function quality() {
     Math.abs(s.dr - 60) * 0.22;
   return Math.round(clamp(100 - loss, 0, 100));
 }
+function requiredDepth() {
+  const o = g.target;
+  return o.z + o.ry * (C().lesion === "pyo" ? 3.2 : 1) + 0.12;
+}
 function visible() {
   const o = g.target;
   return (
     o.section > 0.72 &&
-    s.depth > o.z + o.ry + 0.12 &&
+    s.depth > requiredDepth() &&
     (!C().measure || g.inView) &&
     g.lesion >= (focal[C().lesion] || 0)
   );
@@ -433,7 +528,7 @@ function valid() {
   const [a, b] = points,
     [l, r] = g.ends;
   const w = length(l, r),
-    eps = clamp(0.14 * w, 20, 36);
+    eps = clamp(0.13 * w, 13, 32);
   return (
     Math.abs(length(a, b) - w) < w * 0.23 &&
     Math.min(
@@ -484,6 +579,7 @@ function syncControls() {
     "extra",
   ])
     $(id).disabled = frozen;
+  $("gel").setAttribute("aria-label", gel ? "Retirar gel" : "Aplicar gel");
   $("gel").innerHTML = icon("drop") + (gel ? "Gel aplicado" : "Aplicar gel");
   $("freeze").innerHTML =
     icon(frozen ? "play" : "pause") + (frozen ? "Retomar" : "Congelar");
@@ -507,6 +603,30 @@ function syncControls() {
   document.querySelector(".cine").hidden = !frozen;
   $("cine").disabled = frames.length < 2 || answered;
   $("play").disabled = $("cine").disabled;
+  for (const id of ["forward", "back", "speed"])
+    $(id).disabled = $("cine").disabled;
+  $("flowtools").hidden = !color || frozen;
+  $("scale").value = s.flowScale;
+  paintRange($("scale"));
+  $("scaleval").textContent = "±" + s.flowScale + " cm/s";
+  $("ifocus").max = Math.min(s.depth, 10);
+  paintRange($("ifocus"));
+  scan.classList.toggle("positioning", color && !frozen);
+  $("guide").disabled = answered;
+  $("hintbtn").disabled = answered;
+  $("live").textContent = !gel ? "Sem gel" : frozen ? "Pausa" : "Ao vivo";
+  $("live").classList.toggle("pause", !gel || frozen);
+  $("quality").classList.toggle("weak", score < 70);
+}
+function measureTask() {
+  return (
+    {
+      cyst: "as bordas laterais do cisto",
+      bmass: "as extremidades da base da massa",
+      snod: "as bordas laterais da massa",
+      preg: "as paredes internas da vesícula",
+    }[C().lesion] || "as extremidades do maior eixo do órgão"
+  );
 }
 function feedback() {
   score = quality();
@@ -515,10 +635,10 @@ function feedback() {
     registered = frozen && ok,
     ready = registered && (!c.measure || valid()) && !playing;
   const tests = [
-    [gel && s.pressure >= 8, "Contato"],
+    [gel && s.pressure >= 12 && s.pressure <= 65, "Contato"],
     [score >= 70 && visible(), "Janela ≥ 70%"],
     [planeOK(), "Plano"],
-    ...(c.doppler ? [[color, "Doppler"]] : []),
+    ...(c.doppler ? [[flowOK(), "Doppler"]] : []),
     [registered, "Registro"],
     ...(c.measure ? [[valid(), "Medida"]] : []),
   ];
@@ -534,6 +654,8 @@ function feedback() {
     )
     .join("");
   $("qualitybar").style.width = score + "%";
+  $("qualitybar").style.background = score >= 70 ? "var(--green)" : "#edbe70";
+  $("quality").classList.toggle("weak", score < 70);
   $("quality").textContent = score + "%";
   $("measurement").textContent =
     points.length === 2
@@ -567,7 +689,7 @@ function feedback() {
     else if (g.target.range > 1.15 || g.target.section < 0.72)
       msg +=
         "Procure a região indicada em Anatomia e mova a sonda até o ponto verde.";
-    else if (s.depth <= g.target.z + g.target.ry + 0.12)
+    else if (s.depth <= requiredDepth())
       msg += "Aumente a profundidade para enquadrar toda a estrutura.";
     else if (!visible())
       msg +=
@@ -576,7 +698,9 @@ function feedback() {
       msg +=
         "Refine a posição e os ajustes até chegar a 70%. Consulte a dica para ver os valores sugeridos.";
     else if (!flowOK())
-      msg += "Ative Doppler para visualizar o fluxo simulado.";
+      msg += color
+        ? "Centralize a caixa Doppler no rim e ajuste a escala até ver as duas cores."
+        : "Ative Doppler para visualizar o fluxo simulado.";
     else if (!frozen)
       msg +=
         "Boa janela. Congele a imagem para " +
@@ -590,10 +714,9 @@ function feedback() {
         c.measure +
         " Responda à pergunta abaixo.";
     else if (!measuring)
-      msg += "Toque em Medir e marque as duas extremidades do maior eixo.";
+      msg += "Toque em Medir e marque " + measureTask() + ".";
     else if (!points.length)
-      msg +=
-        "Marque as bordas esquerda e direita da estrutura. A dica mostra onde medir.";
+      msg += "Marque " + measureTask() + ". A dica mostra onde medir.";
     else if (points.length === 1) msg += "Agora marque a borda oposta.";
     else
       msg +=
@@ -603,22 +726,52 @@ function feedback() {
   $("prompt").hidden = !frozen || ready || answered;
   $("prompt").textContent = msg;
 }
+// Bounded rolling buffer. Each frame owns its pose, settings, mode and scale.
+// Reuse memory on long exams. Retain up to 48 frames or 24 MiB per patient.
+const maxBytes = 24 * 1024 * 1024;
+let bytes = 0,
+  rate = 1,
+  liveView = null;
+function state() {
+  return { p: { ...p }, s: { ...s }, color, thi };
+}
+function restore(view) {
+  Object.assign(s, view.s);
+  Object.assign(p, view.p);
+  color = view.color;
+  thi = view.thi;
+}
+function purge() {
+  frames.length = 0;
+  bytes = 0;
+  liveView = null;
+}
+function capture() {
+  const count = buffer.length * (color ? 4 : 1);
+  let data;
+  while (
+    frames.length &&
+    (frames.length >= 48 || bytes + count > maxBytes || g.t - frames[0].g.t > 5)
+  ) {
+    const old = frames.shift().data;
+    bytes -= old.byteLength;
+    if (old.byteLength === count) data = old;
+  }
+  if (color) {
+    data ??= new Uint32Array(buffer.length);
+    data.set(buffer);
+  } else {
+    data ??= new Uint8Array(buffer.length);
+    for (let k = 0; k < buffer.length; k++) data[k] = buffer[k] & 255;
+  }
+  frames.push({ data, g, ...state() });
+  bytes += count;
+}
 function acquire(time) {
   g = geometry(p, s, C(), time);
   if (dirty) persistence = false;
   renderEcho(p, s, C(), gel, color, thi, g);
-  if (gel) {
-    // Store only luminance in B mode. Keep the geometry of each recorded frame.
-    let data;
-    if (color) data = buffer.slice();
-    else {
-      data = new Uint8Array(buffer.length);
-      for (let i = 0; i < buffer.length; i++) data[i] = buffer[i] & 255;
-    }
-    frames.push({ data, g });
-    if (frames.length > (color ? 16 : 36)) frames.shift();
-  }
-  monitor();
+  if (gel) capture();
   if (dirty) {
     patient();
     syncControls();
@@ -626,21 +779,30 @@ function acquire(time) {
     dirty = false;
   } else if (score !== quality() || mark !== eligible()) feedback();
   mark = eligible();
+  monitor();
 }
 function alter() {
   if (frozen) return;
   persistence = false;
-  frames.length = 0;
   dirty = true;
+  if (!gel) purge();
 }
 let last = -Infinity;
 function loop(ms) {
-  if (!document.hidden && !frozen && ((gel && ms - last >= 66) || dirty)) {
-    last = ms;
-    acquire(ms / 1000);
-  } else if (playing && ms - last >= 110) {
-    last = ms;
-    review((+$("cine").value + 1) % frames.length);
+  if (!document.hidden) {
+    if (!frozen && (dirty || (!modal.open && gel && ms - last >= 64))) {
+      last = ms;
+      acquire(ms / 1000);
+    } else if (playing && !modal.open) {
+      const i = +$("cine").value,
+        j = (i + 1) % frames.length;
+      const dt =
+        j === 0 ? 145 : clamp((frames[j].g.t - frames[i].g.t) * 1000, 32, 220);
+      if (ms - last >= dt / rate) {
+        last = ms;
+        review(j);
+      }
+    }
   }
   requestAnimationFrame(loop);
 }
@@ -652,6 +814,7 @@ function review(i) {
   const f = frames[i];
   if (!f) return;
   g = f.g;
+  restore(f);
   if (color) buffer.set(f.data);
   else
     for (let k = 0; k < buffer.length; k++)
@@ -661,8 +824,11 @@ function review(i) {
   paintRange($("cine"));
   $("cineval").textContent = i + 1 + " / " + frames.length;
   points = [];
-  monitor();
+  handle = -1;
+  syncControls();
+  patient();
   feedback();
+  monitor();
 }
 function freeze() {
   if (answered || !gel) return;
@@ -671,19 +837,40 @@ function freeze() {
   measuring = false;
   points = [];
   handle = -1;
+  drag = false;
   frozen = !frozen;
   if (frozen) {
+    liveView = state();
     $("cine").max = frames.length - 1;
     review(frames.length - 1);
   } else {
-    assist = false;
+    restore(liveView);
+    liveView = null;
+    assist = guide;
     alter();
+    acquire(performance.now() / 1000);
   }
-  syncControls();
-  patient();
-  feedback();
-  monitor();
 }
+function seek(delta) {
+  if (!frozen || answered || !frames.length) return;
+  stop();
+  review(clamp(+$("cine").value + delta, 0, frames.length - 1));
+}
+$("back").onclick = () => seek(-1);
+$("forward").onclick = () => seek(1);
+$("speed").onclick = () => {
+  rate = rate === 1 ? 0.5 : rate === 0.5 ? 0.25 : 1;
+  $("speed").textContent = String(rate).replace(".", ",") + "×";
+};
+$("scale").oninput = (e) => {
+  s.flowScale = +e.target.value;
+  alter();
+  syncControls();
+};
+$("boxreset").onclick = () => {
+  s.box = 0;
+  alter();
+};
 function makeRange(parent, config) {
   const [id, label, min, max, val, unit] = config;
   const row = document.createElement("div");
@@ -719,11 +906,12 @@ cfg
   .forEach((a) => makeRange($("controls"), a));
 function reset() {
   for (const [id, , , , value] of cfg) s[id] = value;
-  Object.assign(s, preset(C()));
+  Object.assign(s, preset(C()), { box: 0, flowScale: 32 });
   color = thi = false;
   alter();
 }
 function show(title, html, wide) {
+  modal.classList.remove("patient-chart");
   $("title").textContent = title;
   $("content").innerHTML = html;
   modal.classList.toggle("wide", !!wide);
@@ -732,39 +920,43 @@ function show(title, html, wide) {
 }
 function chart(intro) {
   const c = C();
+  const rows = [
+    ["Queixa", c.complaint],
+    ["Anamnese", c.history],
+    ["Exame físico", c.exam],
+    ["Exames", c.labs],
+  ];
   show(
     "Ficha clínica",
-    '<div class="bio"><div class="avatar" style="' +
-      face(c) +
-      '"></div><div><div class="inline"><h1>' +
-      c.name +
-      "</h1><small>" +
-      c.species +
-      "</small></div><p>" +
-      c.info +
-      '</p></div></div><dl class="chart">' +
-      [
-        ["Queixa", c.complaint],
-        ["Anamnese", c.history],
-        ["Exame físico", c.exam],
-        ["Exames", c.labs],
-        ["Solicitação", c.goal],
-      ]
-        .map(([k, v]) => "<dt>" + k + "</dt><dd>" + v + "</dd>")
-        .join("") +
-      "</dl>" +
-      (intro
-        ? '<button class="primary" id="begin">Iniciar exame</button>'
-        : ""),
+    `<div class="chart-layout">
+   <div class="chart-image" style="${face(c)}"></div>
+   <div class="chart-copy"><strong>CASO ${two(idx + 1)} / ${cases.length} · ${levels[Math.floor(idx / 6)][0].toUpperCase()}</strong>
+   <div class="inline"><h1>${c.name}</h1><small>${c.species}</small></div>
+   <p>${c.info}</p><dl class="chart">${rows.map(([k, v]) => "<dt>" + k + "</dt><dd>" + v + "</dd>").join("")}</dl>
+   <div class="request"><strong>EXAME SOLICITADO</strong>${c.goal}</div>
+   </div></div>
+   <div class="chart-buttons"><button id="instructions">${icon("help")}Como jogar</button>
+   <button id="begin" class="primary">${intro ? "Iniciar exame" : "Voltar ao exame"} →</button></div>`,
     true,
   );
-  if (intro) $("begin").onclick = () => modal.close();
+  modal.classList.add("patient-chart");
+  $("begin").onclick = () => modal.close();
+  $("instructions").onclick = () => {
+    show(
+      "Como jogar",
+      guideText +
+        '<button id="toChart" class="primary">Voltar à ficha</button>',
+      true,
+    );
+    $("toChart").onclick = () => chart(intro);
+  };
 }
 function ask() {
   const c = C(),
     second = step === 1;
   $("ask").hidden = false;
   $("report").hidden = true;
+  $("report").replaceChildren();
   $("qstep").textContent = second
     ? "PERGUNTA 2 DE 2 · CONDUTA"
     : "PERGUNTA 1 DE 2 · ACHADO";
@@ -868,11 +1060,14 @@ function finish() {
   $("next").textContent =
     done() === cases.length ? "Ver resumo do plantão" : "Próximo paciente →";
   feedback();
-  $("report").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  $("report").scrollIntoView({ block: "start", behavior: "smooth" });
 }
 function openCase(n, quiet) {
   stop();
   idx = n;
+  purge();
+  rate = 1;
+  $("speed").textContent = "1×";
   answered = guide = measuring = assist = frozen = drag = aided = false;
   points = [];
   marks = [];
@@ -880,7 +1075,16 @@ function openCase(n, quiet) {
   gel = true;
   handle = -1;
   const c = C();
-  [p.x, p.y] = c.start || [175, 220];
+  const starts = {
+    left: [203, 219],
+    right: [145, 202],
+    bladder: [173, 263],
+    uterus: [165, 240],
+    liver: [155, 170],
+    gall: [164, 166],
+    spleen: [209, 232],
+  };
+  [p.x, p.y] = c.start || starts[c.target] || [175, 220];
   photo.src = "patients/" + c.id + ".webp";
   $("portrait").style.cssText = face(c);
   $("name").textContent = c.name;
@@ -904,9 +1108,11 @@ function openCase(n, quiet) {
   else chart(true);
 }
 $("next").onclick = () => {
+  if (step < 2 && marks[step] === undefined) return;
   if (step === 0) {
     step = 1;
     ask();
+    $("ask").scrollIntoView({ block: "nearest", behavior: "smooth" });
   } else if (step === 1) {
     step = 2;
     finish();
@@ -980,7 +1186,7 @@ function caseList() {
 }
 $("cases").onclick = caseList;
 const guideText =
-  "<p>1. Leia a ficha clínica. O aparelho carrega um preset abdominal de acordo com o porte do paciente.</p><p>2. Arraste a sonda sobre o abdômen ou use as setas. Em Anatomia, o ponto verde indica o alvo.</p><p>3. Ajuste plano, profundidade, frequência e foco até atingir pelo menos 70% de janela acústica. O índice é uma regra do jogo.</p><p>4. Congele a imagem. Use Cine para rever os quadros e Medir para marcar as duas bordas da estrutura.</p><p>5. Responda às perguntas de achado e de conduta. O laudo mostra a pontuação: até 100 XP e três estrelas por caso. Examinar sem o guia de anatomia vale 10 XP.</p>";
+  "<p>1. Leia a ficha clínica. O aparelho carrega um preset abdominal de acordo com o porte do paciente.</p><p>2. Arraste a sonda sobre o abdômen ou use as setas. Em Anatomia, o ponto verde indica o alvo.</p><p>3. Ajuste plano, profundidade, frequência e foco até atingir pelo menos 70% de janela acústica. O índice é uma regra do jogo.</p><p>4. Congele a imagem. Use Cine para rever sua varredura em até quatro vezes mais devagar e Medir para marcar as duas bordas da estrutura.</p><p>5. Responda às perguntas de achado e de conduta. O laudo mostra a pontuação: até 100 XP e três estrelas por caso. Examinar sem o guia de anatomia vale 10 XP.</p>";
 $("jump").onclick = () => {
   $("monitor").classList.remove("full");
   $("quiz").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -989,7 +1195,7 @@ $("help").onclick = () =>
   show(
     "Como jogar",
     guideText +
-      "<p>Espaço congela ou retoma. Esc fecha a tela ampliada. O botão de download salva o quadro atual em PNG.</p>",
+      "<p>Espaço congela ou retoma. Esc fecha a tela ampliada. O botão de download salva o quadro atual em PNG.</p><p>No Doppler, toque na imagem ao vivo para deslocar a caixa e mude a escala para explorar a mudança de cores. No Cine, use as setas para rever a posição e a imagem de cada quadro.</p>",
   );
 $("chartbtn").onclick = () => chart(false);
 $("prevcase").onclick = () => openCase((idx + cases.length - 1) % cases.length);
@@ -1100,6 +1306,10 @@ $("measure").onclick = () => {
 $("expand").onclick = () => $("monitor").classList.toggle("full");
 $("saveframe").onclick = () => {
   if (dirty) acquire(performance.now() / 1000);
+  if (playing) {
+    stop();
+    feedback();
+  }
   const a = document.createElement("a");
   a.href = scan.toDataURL("image/png");
   a.download = "VetScan-" + C().name + "-SIMULADO.png";
@@ -1108,6 +1318,7 @@ $("saveframe").onclick = () => {
 $("play").onclick = () => {
   if (playing) stop();
   else {
+    last = performance.now();
     playing = true;
     measuring = false;
     points = [];
@@ -1123,7 +1334,8 @@ $("cine").oninput = () => {
 };
 function moveProbe(x, y) {
   if (frozen) return;
-  p.x = clamp(x, 113, 237);
+  if (p.x === x && p.y === y) return;
+  p.x = clamp(x, 112, 238);
   p.y = clamp(y, 134, 308);
   alter();
   patient();
@@ -1155,19 +1367,21 @@ function pointer(e) {
   moveProbe(x, y);
 }
 body.onpointerdown = (e) => {
-  if (!frozen) {
+  if (!frozen && e.isPrimary) {
     drag = true;
     body.setPointerCapture(e.pointerId);
     pointer(e);
   }
 };
 body.onpointermove = (e) => {
-  if (drag) pointer(e);
+  if (drag && e.isPrimary) pointer(e);
 };
 body.onpointerup =
   body.onpointercancel =
   body.onlostpointercapture =
-    () => (drag = false);
+    (e) => {
+      if (e.isPrimary) drag = false;
+    };
 body.onkeydown = (e) => {
   const step = e.shiftKey ? 1 : 3;
   const d = {
@@ -1183,6 +1397,16 @@ body.onkeydown = (e) => {
 };
 window.onkeydown = (e) => {
   if (modal.open) return;
+  if (
+    frozen &&
+    !answered &&
+    ["ArrowLeft", "ArrowRight"].includes(e.key) &&
+    !e.target.closest("input,button")
+  ) {
+    e.preventDefault();
+    seek(e.key === "ArrowRight" ? 1 : -1);
+    return;
+  }
   if (e.key === "Escape") $("monitor").classList.remove("full");
   if (e.code === "Space" && !e.repeat && !e.target.closest("input,button")) {
     e.preventDefault();
@@ -1204,12 +1428,27 @@ function scanPosition(e) {
   return { x, y };
 }
 scan.onpointerdown = (e) => {
+  if (!e.isPrimary) return;
+  if (color && !frozen) {
+    const pt = scanPosition(e);
+    if (!pt) return;
+    s.box = clamp(
+      Math.atan2(pt.x - X, pt.y - Y + (apex * D) / s.depth),
+      -0.29,
+      0.29,
+    );
+    alter();
+    return;
+  }
   if (!measuring || answered || !frozen) return;
   const pos = scanPosition(e);
   if (!pos) return;
   scan.setPointerCapture(e.pointerId);
-  handle =
-    points.length === 2 ? points.findIndex((q) => length(q, pos) < 29) : -1;
+  handle = -1;
+  if (points.length === 2) {
+    const nearest = length(points[0], pos) <= length(points[1], pos) ? 0 : 1;
+    if (length(points[nearest], pos) < 29) handle = nearest;
+  }
   if (handle < 0) {
     if (points.length === 2) points = [];
     handle = points.length;
@@ -1219,7 +1458,7 @@ scan.onpointerdown = (e) => {
   monitor();
 };
 scan.onpointermove = (e) => {
-  if (handle < 0 || !measuring) return;
+  if (!e.isPrimary || handle < 0 || !measuring) return;
   const pos = scanPosition(e);
   if (pos) {
     points[handle] = pos;
@@ -1230,7 +1469,8 @@ scan.onpointermove = (e) => {
 scan.onpointerup =
   scan.onpointercancel =
   scan.onlostpointercapture =
-    () => {
+    (e) => {
+      if (!e.isPrimary) return;
       handle = -1;
       monitor();
     };
@@ -1241,22 +1481,5 @@ openCase(
   ),
   true,
 );
-let seen = false;
-try {
-  seen = localStorage.getItem(stash + "-intro");
-  localStorage.setItem(stash + "-intro", 1);
-} catch {}
-if (seen) chart(true);
-else {
-  show(
-    "Bem-vindo ao plantão",
-    "<p>Você é o ultrassonografista de plantão em um hospital veterinário. São " +
-      cases.length +
-      " pacientes fictícios em três níveis, do exame normal às urgências.</p>" +
-      guideText +
-      '<button class="primary" id="begin">Ver o primeiro paciente</button>',
-    true,
-  );
-  $("begin").onclick = () => chart(true);
-}
+chart(true);
 requestAnimationFrame(loop);

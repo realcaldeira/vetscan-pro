@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>VetScan Pro · Simulador de ultrassom veterinário</title>
     <meta name="theme-color" content="#0a0e17" />
-    <link rel="stylesheet" href="studio.css?v=5.1" />
+    <link rel="stylesheet" href="studio.css?v=6.0" />
   </head>
   <body>
     <header>
@@ -123,6 +123,20 @@
               aria-label="Ampliar ou reduzir monitor"
             ></button>
           </div>
+          <div id="flowtools" hidden>
+            <label for="scale">Escala</label
+            ><input
+              id="scale"
+              type="range"
+              min="6"
+              max="60"
+              step="2"
+              value="32"
+            /><output id="scaleval" for="scale"></output
+            ><button id="boxreset" title="Centralizar a região Doppler">
+              Centralizar
+            </button>
+          </div>
           <div class="black">
             <canvas
               id="scan"
@@ -138,9 +152,18 @@
               aria-label="Reproduzir ou pausar sequência"
             ></button
             ><label for="cine">Cine</label
-            ><input id="cine" type="range" min="0" max="0" value="0" /><span
-              id="cineval"
-            ></span>
+            ><button
+              id="back"
+              data-icon="left"
+              aria-label="Quadro anterior"
+            ></button
+            ><input id="cine" type="range" min="0" max="0" value="0" /><button
+              id="forward"
+              data-icon="right"
+              aria-label="Próximo quadro"
+            ></button
+            ><button id="speed" title="Velocidade de reprodução">1×</button
+            ><span id="cineval"></span>
           </div>
           <div class="readout">
             <button hidden id="jump">Interpretar ↓</button
@@ -200,12 +223,12 @@
         </div>
       </section>
       <footer>
-        VetScan Pro 5.0 · Simulação educativa com pacientes fictícios. Imagens,
+        VetScan Pro 6.0 · Simulação educativa com pacientes fictícios. Imagens,
         fluxos e medidas sintéticos, sem validação clínica. Não use para
         diagnóstico.
       </footer>
     </main>
-    <dialog id="modal">
+    <dialog id="modal" aria-labelledby="title">
       <div class="row">
         <h2 id="title"></h2>
         <button
@@ -217,8 +240,8 @@
       </div>
       <div id="content"></div>
     </dialog>
-    <script src="cases.js?v=5.1"></script>
-    <script src="acoustic.js?v=5.1"></script>
-    <script src="game.js?v=5.1"></script>
+    <script src="cases.js?v=6.0"></script>
+    <script src="acoustic.js?v=6.0"></script>
+    <script src="game.js?v=6.0"></script>
   </body>
 </html>
