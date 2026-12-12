@@ -6,7 +6,6 @@
     <title>VetScan Pro · Simulador de ultrassom veterinário</title>
     <meta name="theme-color" content="#0a0e17" />
     <link rel="stylesheet" href="studio.css" />
-    <link rel="preload" href="patients.webp" as="image" />
   </head>
   <body>
     <header>
@@ -29,7 +28,9 @@
         <nav>
           <button id="cases" data-icon="grid">
             Casos <span id="count"></span></button
-          ><span class="xp"><i data-icon="bolt"></i><b id="xp">0 XP</b></span
+          ><span class="xp"
+            ><i data-icon="bolt"></i><span id="rank" class="desk"></span
+            ><b id="xp">0 XP</b></span
           ><button
             class="square"
             id="help"
@@ -55,7 +56,10 @@
           <strong id="caseid"></strong>
           <div id="goal"></div>
         </div>
-        <button id="hintbtn" data-icon="bulb">Dica</button>
+        <div class="briefbtns">
+          <button id="chartbtn" data-icon="file">Ficha</button
+          ><button id="hintbtn" data-icon="bulb">Dica</button>
+        </div>
       </section>
       <div class="station">
         <section class="panel patient">
@@ -89,6 +93,12 @@
               ><button id="doppler">Doppler</button>
             </div>
             <button id="harmonic" title="Imagem harmônica simulada">THI</button
+            ><button
+              id="auto"
+              data-icon="wand"
+              title="Otimização automática de ganho, TGC e faixa dinâmica"
+            >
+              Auto</button
             ><span id="live"></span
             ><button
               id="expand"
@@ -163,15 +173,18 @@
         </div>
         <div id="feedback" aria-live="polite"></div>
         <div id="quiz" hidden>
-          <p id="history"></p>
-          <h3 id="question"></h3>
-          <div id="answers"></div>
-          <p id="result"></p>
+          <div id="ask">
+            <strong id="qstep"></strong>
+            <h3 id="question"></h3>
+            <div id="answers"></div>
+            <p id="result"></p>
+          </div>
+          <div id="report" hidden></div>
           <button id="next" class="primary" hidden></button>
         </div>
       </section>
       <footer>
-        VetScan Pro 4.0 · Simulação educativa com pacientes fictícios. Imagens,
+        VetScan Pro 5.0 · Simulação educativa com pacientes fictícios. Imagens,
         fluxos e medidas sintéticos, sem validação clínica. Não use para
         diagnóstico.
       </footer>

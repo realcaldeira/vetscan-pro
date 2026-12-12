@@ -22,6 +22,9 @@ const symbols = {
   close: "M5 5l14 14M19 5 5 19",
   check: "M21 11v1a9 9 0 1 1-5-8M8 11l4 4 9-10",
   circle: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+  star: "M12 2.6l2.9 6.1 6.6.9-4.8 4.6 1.2 6.6L12 17.6l-5.9 3.2 1.2-6.6-4.8-4.6 6.6-.9z",
+  file: "M6 2h8l5 5v15H6z M14 2v5h5M9 13h7M9 17h7",
+  wand: "M4 20 15 9M14 4v3M12.5 5.5h3M19 9v4M17 11h4M7 3v2M6 4h2",
 };
 function icon(name) {
   return (
@@ -37,8 +40,7 @@ const body = $("bodymap"),
   bc = body.getContext("2d"),
   scan = $("scan"),
   sc = scan.getContext("2d");
-const atlas = new Image();
-atlas.src = "patients.webp";
+const photo = new Image();
 const C = () => cases[idx],
   two = (i) => String(i).padStart(2, "0");
 const s = {},
@@ -54,7 +56,13 @@ let idx = 0,
   measuring = false,
   points = [],
   playing = false,
-  assist = false;
+  assist = false,
+  aided = false,
+  step = 0,
+  marks = [],
+  snap = "",
+  measured = "",
+  shotScore = 0;
 let frames = [],
   g = null,
   dirty = true,
@@ -62,27 +70,49 @@ let frames = [],
   mark = null,
   drag = false,
   handle = -1;
-const stash = "vetscan-v4-plantao";
+const stash = "vetscan-v5-plantao";
 let results = {};
 try {
   results = JSON.parse(localStorage.getItem(stash)) || {};
 } catch {}
+const ranks = [
+  [0, "Estagiário"],
+  [300, "Residente R1"],
+  [800, "Residente R2"],
+  [1300, "Ultrassonografista"],
+  [1650, "Especialista"],
+];
+const done = () => cases.filter((c) => results[c.id]).length;
 function save() {
   try {
     localStorage.setItem(stash, JSON.stringify(results));
   } catch {}
-  $("xp").textContent =
-    Object.values(results).reduce((a, b) => a + b, 0) + " XP";
-  $("count").textContent = Object.keys(results).length + "/" + cases.length;
+  const total = Object.values(results).reduce((a, b) => a + b.xp, 0);
+  $("xp").textContent = total + " XP";
+  $("rank").textContent = ranks.findLast((r) => total >= r[0])[1];
+  $("count").textContent = done() + "/" + cases.length;
 }
-function avatar(id) {
-  return (id % 3) * 39.7 + 10.4 + "% " + (Math.floor(id / 3) * 56 + 2.6) + "%";
+const face = (c) => "background-image:url(patients/" + c.id + ".webp)";
+function stars(n) {
+  return (
+    '<span class="stars" aria-label="' +
+    n +
+    ' de 3 estrelas">' +
+    [1, 2, 3]
+      .map(
+        (i) =>
+          '<i class="' + (i <= n ? "lit" : "") + '">' + icon("star") + "</i>",
+      )
+      .join("") +
+    "</span>"
+  );
 }
 let ratio = 1;
 function mapXY(o) {
+  const [xs, y0, ys] = C().fit;
   return {
-    x: 175 + (o.x - 175) * ([1, 4].includes(idx) ? 0.96 : 1.15) * ratio,
-    y: ([0, 2].includes(idx) ? 244 : 266) + (o.y - 149) * 0.98,
+    x: 175 + (o.x - 175) * xs * ratio,
+    y: y0 + (o.y - 149) * ys,
   };
 }
 function rounded(c, x, y, w, h, r, fill) {
@@ -94,7 +124,7 @@ function rounded(c, x, y, w, h, r, fill) {
 function labelXY(o) {
   const pos = mapXY(o);
   return {
-    tx: pos.x < 150 ? 60 : pos.x > 200 ? 286 : 175,
+    tx: o.side === "L" || pos.x < 150 ? 62 : pos.x > 200 ? 286 : 175,
     ty: pos.y + (o.id === "bowel" ? 20 : -21),
   };
 }
@@ -102,20 +132,8 @@ function patient() {
   const c = bc;
   ratio = clamp((body.clientHeight * 2) / (3 * body.clientWidth), 1, 1.53);
   c.setTransform(2, 0, 0, 2, 0, 0);
-  if (atlas.naturalWidth) {
-    const w = atlas.width / 3,
-      h = atlas.height / 2;
-    c.drawImage(
-      atlas,
-      (idx % 3) * w + 2,
-      Math.floor(idx / 3) * h + 2,
-      w - 4,
-      h - 4,
-      175 - 175 * ratio,
-      0,
-      350 * ratio,
-      525,
-    );
+  if (photo.complete && photo.naturalWidth) {
+    c.drawImage(photo, 175 - 175 * ratio, 0, 350 * ratio, 525);
   } else {
     c.fillStyle = "#153347";
     c.fillRect(0, 0, 350, 525);
@@ -188,13 +206,9 @@ function patient() {
   if (guide) {
     c.fillStyle = "#050e1e47";
     c.fillRect(0, 0, 350, 525);
-    for (const o of organs) {
+    for (const o of organsFor(C())) {
       const pos = mapXY(o),
         active = o.id === C().target;
-      c.fillStyle = active ? "#85ffdf" : "white";
-      c.beginPath();
-      c.arc(pos.x, pos.y, 5, 0, Math.PI * 2);
-      c.fill();
       c.textAlign = "center";
       c.font = "bold 13px sans-serif";
       const { tx, ty } = labelXY(o);
@@ -211,9 +225,20 @@ function patient() {
       c.fillStyle = active ? "#0a2928" : "white";
       c.fillText(o.name, tx, ty + 4);
     }
+    for (const o of organsFor(C())) {
+      const pos = mapXY(o);
+      c.fillStyle = "#07101e";
+      c.beginPath();
+      c.arc(pos.x, pos.y, 7, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = o.id === C().target ? "#85ffdf" : "white";
+      c.beginPath();
+      c.arc(pos.x, pos.y, 5, 0, Math.PI * 2);
+      c.fill();
+    }
   }
 }
-atlas.onload = patient;
+photo.onload = patient;
 new ResizeObserver(patient).observe(body);
 function monitor() {
   const c = sc;
@@ -371,7 +396,8 @@ const length = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const distance = () =>
   ((length(...points) * s.depth) / D).toFixed(2).replace(".", ",");
 const planeOK = () => (C().trans ? s.angle >= 70 : s.angle <= 20);
-const flowOK = () => C().lesion !== "flow" || color;
+const flowOK = () => !C().doppler || color;
+const focal = { stone: 0.6, cyst: 0.84, bmass: 0.8, snod: 0.8 };
 function quality() {
   const a = g.target;
   if (!gel || s.pressure < 8) return 0;
@@ -394,8 +420,7 @@ function visible() {
     o.section > 0.72 &&
     s.depth > o.z + o.ry + 0.12 &&
     (!C().measure || g.inView) &&
-    (C().lesion !== "cyst" || g.lesion > 0.84) &&
-    (C().lesion !== "stone" || Math.abs(o.offset) < 0.52)
+    g.lesion >= (focal[C().lesion] || 0)
   );
 }
 function eligible() {
@@ -490,7 +515,7 @@ function feedback() {
     [gel && s.pressure >= 8, "Contato"],
     [score >= 70 && visible(), "Janela ≥ 70%"],
     [planeOK(), "Plano"],
-    ...(c.lesion === "flow" ? [[color, "Doppler"]] : []),
+    ...(c.doppler ? [[color, "Doppler"]] : []),
     [registered, "Registro"],
     ...(c.measure ? [[valid(), "Medida"]] : []),
   ];
@@ -520,7 +545,11 @@ function feedback() {
   $("quiz").hidden = !ready && !answered;
   $("jump").hidden = !ready || answered;
   let msg = "";
-  if (answered) msg = "Exame concluído. Confira a interpretação abaixo.";
+  if (answered)
+    msg =
+      step > 1
+        ? "Exame concluído. Confira o laudo e a pontuação abaixo."
+        : "Imagem registrada. Responda às perguntas abaixo.";
   else if (playing)
     msg = "Pause a sequência para medir ou interpretar a imagem.";
   else if (!gel)
@@ -549,8 +578,14 @@ function feedback() {
       msg +=
         "Boa janela. Congele a imagem para " +
         (c.measure ? "medir a estrutura." : "interpretar o achado.");
-    else if (!c.measure || valid())
-      msg += "Registro aceito. Responda à pergunta abaixo.";
+    else if (!c.measure) msg += "Registro aceito. Responda à pergunta abaixo.";
+    else if (valid())
+      msg +=
+        "Medida aceita: " +
+        distance() +
+        " cm. " +
+        c.measure +
+        " Responda à pergunta abaixo.";
     else if (!measuring)
       msg += "Toque em Medir e marque as duas extremidades do maior eixo.";
     else if (!points.length)
@@ -567,6 +602,7 @@ function feedback() {
 }
 function acquire(time) {
   g = geometry(p, s, C(), time);
+  if (dirty) persistence = false;
   renderEcho(p, s, C(), gel, color, thi, g);
   if (gel) {
     // Store only luminance in B mode. Keep the geometry of each recorded frame.
@@ -590,6 +626,7 @@ function acquire(time) {
 }
 function alter() {
   if (frozen) return;
+  persistence = false;
   frames.length = 0;
   dirty = true;
 }
@@ -679,99 +716,214 @@ cfg
   .forEach((a) => makeRange($("controls"), a));
 function reset() {
   for (const [id, , , , value] of cfg) s[id] = value;
+  Object.assign(s, preset(C()));
   color = thi = false;
   alter();
 }
-function show(title, html) {
+function show(title, html, wide) {
   $("title").textContent = title;
   $("content").innerHTML = html;
+  modal.classList.toggle("wide", !!wide);
   if (!modal.open) modal.showModal();
+  modal.scrollTop = 0;
 }
-function openCase(n) {
-  stop();
-  idx = n;
-  answered = guide = measuring = assist = frozen = drag = false;
-  points = [];
-  gel = true;
-  handle = -1;
+function chart(intro) {
   const c = C();
-  p.x = 175;
-  p.y = idx === 0 ? 280 : 220;
-  $("portrait").style.backgroundPosition = avatar(idx);
-  $("name").textContent = c.name;
-  $("species").textContent = c.species;
-  $("info").textContent = c.info;
-  $("history").textContent = c.history;
-  $("caseid").textContent = "CASO " + two(idx + 1) + " / " + two(cases.length);
-  $("goal").textContent = c.goal;
-  $("question").textContent = c.q;
+  show(
+    "Ficha clínica",
+    '<div class="bio"><div class="avatar" style="' +
+      face(c) +
+      '"></div><div><div class="inline"><h1>' +
+      c.name +
+      "</h1><small>" +
+      c.species +
+      "</small></div><p>" +
+      c.info +
+      '</p></div></div><dl class="chart">' +
+      [
+        ["Queixa", c.complaint],
+        ["Anamnese", c.history],
+        ["Exame físico", c.exam],
+        ["Exames", c.labs],
+        ["Solicitação", c.goal],
+      ]
+        .map(([k, v]) => "<dt>" + k + "</dt><dd>" + v + "</dd>")
+        .join("") +
+      "</dl>" +
+      (intro
+        ? '<button class="primary" id="begin">Iniciar exame</button>'
+        : ""),
+    true,
+  );
+  if (intro) $("begin").onclick = () => modal.close();
+}
+function ask() {
+  const c = C(),
+    second = step === 1;
+  $("ask").hidden = false;
+  $("report").hidden = true;
+  $("qstep").textContent = second
+    ? "PERGUNTA 2 DE 2 · CONDUTA"
+    : "PERGUNTA 1 DE 2 · ACHADO";
+  $("question").textContent = second ? c.q2 : c.q;
   $("answers").replaceChildren();
   $("result").textContent = "";
   $("next").hidden = true;
-  c.opts.forEach((opt, i) => {
+  (second ? c.opts2 : c.opts).forEach((opt, i) => {
     const b = document.createElement("button");
     b.textContent = String.fromCharCode(65 + i) + ".  " + opt;
-    b.onclick = () => {
-      if (
-        answered ||
-        !frozen ||
-        playing ||
-        !eligible() ||
-        (c.measure && !valid())
-      )
-        return;
-      answered = true;
-      measuring = false;
-      assist = false;
-      const correct = i === c.a,
-        earned = correct ? 100 : 30,
-        old = results[idx] || 0;
-      results[idx] = Math.max(earned, old);
-      save();
-      Array.from($("answers").children).forEach((b, j) => {
-        b.disabled = true;
-        b.className = j === c.a ? "correct" : j === i ? "wrong" : "";
-      });
-      $("result").textContent =
-        (correct ? "Resposta correta. " : "Revise o achado. ") +
-        "+" +
-        (results[idx] - old) +
-        " XP. " +
-        c.why;
-      $("next").hidden = false;
-      $("next").textContent =
-        Object.keys(results).length === cases.length
-          ? "Ver resumo do plantão"
-          : "Próximo paciente →";
-      feedback();
-      monitor();
-      syncControls();
-      $("next").scrollIntoView({ block: "nearest", behavior: "smooth" });
-    };
+    b.onclick = () => answer(i);
     $("answers").append(b);
   });
+}
+function answer(i) {
+  const c = C(),
+    second = step === 1,
+    key = second ? c.a2 : c.a;
+  if (step > 1 || marks[step] !== undefined || !frozen || playing) return;
+  if (!second) {
+    if (!eligible() || (c.measure && !valid())) return;
+    answered = true;
+    measuring = assist = false;
+    shotScore = score;
+    measured = c.measure ? distance() : "";
+    monitor();
+    snap = scan.toDataURL("image/jpeg", 0.86);
+  }
+  marks[step] = i === key;
+  Array.from($("answers").children).forEach((b, j) => {
+    b.disabled = true;
+    b.className = j === key ? "correct" : j === i ? "wrong" : "";
+  });
+  $("result").textContent =
+    (marks[step] ? "Resposta correta. " : "Resposta incorreta. ") +
+    (second ? c.why2 : c.why);
+  $("next").hidden = false;
+  $("next").textContent = second
+    ? "Ver laudo e pontuação"
+    : "Próxima pergunta →";
+  feedback();
+  syncControls();
+  $("next").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+function finish() {
+  const c = C();
+  const parts = [
+    ["Imagem", Math.round(10 + 20 * clamp((shotScore - 70) / 25)), 30],
+    ["Achado", marks[0] ? 35 : 10, 35],
+    ["Conduta", marks[1] ? 25 : 5, 25],
+    ["Autonomia", aided ? 0 : 10, 10],
+  ];
+  const xp = parts.reduce((a, b) => a + b[1], 0),
+    n = xp >= 85 ? 3 : xp >= 60 ? 2 : 1,
+    old = results[c.id];
+  if (!old || xp > old.xp) results[c.id] = { xp, stars: n };
+  save();
+  $("ask").hidden = true;
+  $("report").hidden = false;
+  $("report").innerHTML =
+    '<img alt="Quadro registrado" src="' +
+    snap +
+    '"><div><strong>LAUDO SIMULADO · ' +
+    g.target.name.toUpperCase() +
+    "</strong><h3>" +
+    c.name +
+    " " +
+    stars(n) +
+    "<b>" +
+    xp +
+    " XP</b></h3><p><b>Achados.</b> " +
+    c.report +
+    "</p>" +
+    (c.measure
+      ? "<p><b>Medida.</b> D1 = " + measured + " cm. " + c.measure + "</p>"
+      : "") +
+    "<p><b>Impressão.</b> " +
+    c.dx +
+    '</p><div class="score">' +
+    parts
+      .map(
+        ([k, v, max]) =>
+          '<span class="' +
+          (v === max ? "done" : "") +
+          '">' +
+          k +
+          " <b>" +
+          v +
+          "</b>/" +
+          max +
+          "</span>",
+      )
+      .join("") +
+    "</div>" +
+    (old && old.xp >= xp
+      ? "<p>Seu melhor resultado neste caso continua sendo " +
+        old.xp +
+        " XP.</p>"
+      : "") +
+    "</div>";
+  $("next").textContent =
+    done() === cases.length ? "Ver resumo do plantão" : "Próximo paciente →";
+  feedback();
+  $("report").scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+function openCase(n, quiet) {
+  stop();
+  idx = n;
+  answered = guide = measuring = assist = frozen = drag = aided = false;
+  points = [];
+  marks = [];
+  step = 0;
+  gel = true;
+  handle = -1;
+  const c = C();
+  [p.x, p.y] = c.start || [175, 220];
+  photo.src = "patients/" + c.id + ".webp";
+  $("portrait").style.cssText = face(c);
+  $("name").textContent = c.name;
+  $("species").textContent = c.species;
+  $("info").textContent = c.info;
+  $("caseid").textContent =
+    "CASO " +
+    two(idx + 1) +
+    " / " +
+    two(cases.length) +
+    " · " +
+    levels[Math.floor(idx / 6)][0].toUpperCase();
+  $("goal").textContent = c.goal;
+  ask();
   modal.close();
   $("monitor").classList.remove("full");
   reset();
   acquire(performance.now() / 1000);
   save();
   window.scrollTo(0, 0);
+  if (!quiet) chart(true);
 }
 $("next").onclick = () => {
-  if (Object.keys(results).length < cases.length) {
+  if (step === 0) {
+    step = 1;
+    ask();
+  } else if (step === 1) {
+    step = 2;
+    finish();
+  } else if (done() < cases.length) {
     let n = (idx + 1) % cases.length;
-    while (results[n]) n = (n + 1) % cases.length;
+    while (results[cases[n].id]) n = (n + 1) % cases.length;
     openCase(n);
   } else {
+    const all = Object.values(results);
     show(
       "Plantão concluído",
       "<h3>" +
-        Object.values(results).filter((x) => x === 100).length +
+        $("rank").textContent +
+        " · " +
+        $("xp").textContent +
+        "</h3><p>" +
+        all.filter((r) => r.stars === 3).length +
         " de " +
         cases.length +
-        " acertos · " +
-        $("xp").textContent +
-        '</h3><p>O placar considera seu melhor resultado em cada caso.</p><button id="again" class="primary">Revisar casos</button><p>Um novo plantão zera o placar atual.</p><button id="restart">Zerar e iniciar novo plantão</button>',
+        ' casos com três estrelas. O placar considera seu melhor resultado em cada caso.</p><button id="again" class="primary">Revisar casos</button><p>Um novo plantão zera o placar atual.</p><button id="restart">Zerar e iniciar novo plantão</button>',
     );
     $("again").onclick = caseList;
     $("restart").onclick = () => {
@@ -783,26 +935,49 @@ $("next").onclick = () => {
 function caseList() {
   show(
     "Casos do plantão",
-    "<p>Escolha um paciente para iniciar ou repetir o exame. As pontuações são mantidas neste navegador.</p>",
+    "<p>Escolha um paciente para iniciar ou repetir o exame. As pontuações ficam salvas neste navegador.</p>",
+    true,
   );
-  cases.forEach((c, i) => {
-    const b = document.createElement("button");
-    b.className = "case";
-    b.innerHTML =
-      '<div class="avatar" style="background-position:' +
-      avatar(i) +
-      '"></div>' +
-      two(i + 1) +
+  levels.forEach(([title, about], n) => {
+    const h = document.createElement("div");
+    h.className = "level";
+    h.innerHTML =
+      "<strong>NÍVEL " +
+      (n + 1) +
       " · " +
-      c.name +
-      "<span>" +
-      (results[i] ? results[i] + " XP" : idx === i ? "Em exame" : "Iniciar") +
-      "</span>";
-    b.onclick = () => openCase(i);
-    $("content").append(b);
+      title.toUpperCase() +
+      "</strong>" +
+      about;
+    $("content").append(h);
+    cases.slice(n * 6, n * 6 + 6).forEach((c, j) => {
+      const i = n * 6 + j,
+        r = results[c.id],
+        b = document.createElement("button");
+      b.className = "case";
+      b.innerHTML =
+        '<div class="avatar" style="' +
+        face(c) +
+        '"></div><div><b>' +
+        two(i + 1) +
+        " · " +
+        c.name +
+        "</b><em>" +
+        c.complaint +
+        "</em></div><span>" +
+        (r
+          ? stars(r.stars) + r.xp + " XP"
+          : idx === i
+            ? "Em exame"
+            : "Iniciar") +
+        "</span>";
+      b.onclick = () => openCase(i);
+      $("content").append(b);
+    });
   });
 }
 $("cases").onclick = caseList;
+const guideText =
+  "<p>1. Leia a ficha clínica. O aparelho carrega um preset abdominal de acordo com o porte do paciente.</p><p>2. Arraste a sonda sobre o abdômen ou use as setas. Em Anatomia, o ponto verde indica o alvo.</p><p>3. Ajuste plano, profundidade, frequência e foco até atingir pelo menos 70% de janela acústica. O índice é uma regra do jogo.</p><p>4. Congele a imagem. Use Cine para rever os quadros e Medir para marcar as duas bordas da estrutura.</p><p>5. Responda às perguntas de achado e de conduta. O laudo mostra a pontuação: até 100 XP e três estrelas por caso. Examinar sem o guia de anatomia vale 10 XP.</p>";
 $("jump").onclick = () => {
   $("monitor").classList.remove("full");
   $("quiz").scrollIntoView({ behavior: "smooth", block: "center" });
@@ -810,15 +985,21 @@ $("jump").onclick = () => {
 $("help").onclick = () =>
   show(
     "Como jogar",
-    "<p>1. Arraste a sonda sobre o abdômen ou use as setas. O gel começa aplicado. Em Anatomia, o ponto verde indica o alvo.</p><p>2. Ajuste o plano e a imagem até atingir pelo menos 70% de janela acústica. O índice é uma regra do jogo.</p><p>3. Congele a imagem. Use Cine para rever os quadros. Para medir, toque em Medir e marque as duas bordas. Arraste as cruzes para corrigir.</p><p>4. Responda à pergunta abaixo do monitor. Cada caso vale até 100 XP.</p><p>Espaço congela ou retoma. Esc fecha a tela ampliada. O botão de download salva o quadro atual em PNG.</p>",
+    guideText +
+      "<p>Espaço congela ou retoma. Esc fecha a tela ampliada. O botão de download salva o quadro atual em PNG.</p>",
   );
+$("chartbtn").onclick = () => chart(false);
+$("auto").onclick = () => {
+  s.gain = 52;
+  s.near = s.far = 0;
+  s.dr = 60;
+  alter();
+};
 $("hintbtn").onclick = () => {
   const o = g.target;
   show(
     "Dica · " + o.name,
     "<p>" +
-      C().history +
-      "</p><p>" +
       C().goal +
       "</p><p>Use Anatomia e toque no ponto verde. Experimente " +
       o.d +
@@ -829,15 +1010,18 @@ $("hintbtn").onclick = () => {
       " cm, inclinação neutra e pressão em 25%.</p>" +
       (C().measure
         ? "<p>Meça de uma borda à outra " +
-          (C().lesion === "cyst"
-            ? "da pequena área escura no fígado."
-            : "do órgão, ao longo do maior eixo.") +
+          ({
+            cyst: "da pequena área escura no fígado.",
+            bmass: "da base da massa, junto à parede da bexiga.",
+            snod: "da massa esplênica, no maior eixo horizontal.",
+            preg: "da vesícula, entre as paredes internas.",
+          }[C().lesion] || "do órgão, ao longo do maior eixo.") +
           "</p>"
         : "") +
-      '<button class="primary" id="assist">Mostrar guia visual</button>',
+      '<p>O guia visual desconta os 10 XP de autonomia.</p><button class="primary" id="assist">Mostrar guia visual</button>',
   );
   $("assist").onclick = () => {
-    guide = assist = true;
+    guide = assist = aided = true;
     if (frozen && eligible() && C().measure && !answered) {
       stop();
       measuring = true;
@@ -866,6 +1050,7 @@ $("extra").onclick = () => {
 $("guide").onclick = () => {
   guide = !guide;
   assist = guide;
+  aided ||= guide;
   patient();
   monitor();
   syncControls();
@@ -944,12 +1129,12 @@ function pointer(e) {
     175 +
     (((e.clientX - r.left) * 350) / r.width - a.x) /
       (mapXY({ x: 176, y: 149 }).x - a.x);
-  let y = 149 + (((e.clientY - r.top) * 525) / r.height - a.y) / 0.98;
+  let y = 149 + (((e.clientY - r.top) * 525) / r.height - a.y) / C().fit[2];
   if (guide) {
     const pt = mapXY({ x, y });
     const o =
-      organs.find((o) => Math.hypot(o.x - x, o.y - y) < 13) ||
-      organs.find((o) => {
+      organsFor(C()).find((o) => Math.hypot(o.x - x, o.y - y) < 13) ||
+      organsFor(C()).find((o) => {
         const { tx, ty } = labelXY(o);
         return (
           Math.abs(pt.x - tx) < o.name.length * 3.8 + 11 &&
@@ -1043,5 +1228,29 @@ scan.onpointerup =
       handle = -1;
       monitor();
     };
-openCase(0);
+openCase(
+  Math.max(
+    0,
+    cases.findIndex((c) => !results[c.id]),
+  ),
+  true,
+);
+let seen = false;
+try {
+  seen = localStorage.getItem(stash + "-intro");
+  localStorage.setItem(stash + "-intro", 1);
+} catch {}
+if (seen) chart(true);
+else {
+  show(
+    "Bem-vindo ao plantão",
+    "<p>Você é o ultrassonografista de plantão em um hospital veterinário. São " +
+      cases.length +
+      " pacientes fictícios em três níveis, do exame normal às urgências.</p>" +
+      guideText +
+      '<button class="primary" id="begin">Ver o primeiro paciente</button>',
+    true,
+  );
+  $("begin").onclick = () => chart(true);
+}
 requestAnimationFrame(loop);
